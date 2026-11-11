@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PulseAI KZ — ИИ-платформа автоматизации HR-исследований и аналитики</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-float { animation: float 5s ease-in-out infinite; }
+        .animate-fade-in { animation: fadeIn 0.6s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen selection:bg-indigo-600 selection:text-white overflow-x-hidden">
+
+    <!-- Декоративное фоновое свечение -->
+    <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div class="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-indigo-200/40 blur-3xl"></div>
+        <div class="absolute top-60 -left-40 w-96 h-96 rounded-full bg-violet-200/40 blur-3xl"></div>
+    </div>
+
+    <!-- Навигационная шапка (Glassmorphism) -->
+    <header class="sticky top-0 z-30 backdrop-blur-md bg-white/80 border-b border-slate-200/80">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
+            <a href="/" class="flex items-center gap-3 group">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-extrabold shadow-md shadow-indigo-500/20 group-hover:scale-105 transition">
+                    HR
+                </div>
+                <div>
+                    <span class="font-extrabold text-lg tracking-tight text-slate-900">PulseAI</span>
+                    <span class="ml-1.5 text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-200">KZ SaaS</span>
+                </div>
+            </a>
+
+            <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
+                <a href="#features" class="hover:text-indigo-600 transition">Возможности</a>
+                <a href="#how-it-works" class="hover:text-indigo-600 transition">Как это работает</a>
+                <a href="#security" class="hover:text-indigo-600 transition">Безопасность</a>
+            </nav>
+
+            <div class="flex items-center gap-3">
+                {% if user %}
+                    <span class="hidden sm:inline text-xs text-slate-500">Компания: <b class="text-slate-800">{{ user.org_name }}</b></span>
+                    <a href="/dashboard" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm shadow-indigo-500/20 transition">
+                        В кабинет HR →
+                    </a>
+                {% else %}
+                    <a href="/login" class="text-sm font-semibold text-slate-700 hover:text-indigo-600 px-3 py-2 transition">
+                        Войти
+                    </a>
+                    <a href="/register" class="bg-slate-900 hover:bg-indigo-600 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition">
+                        Создать аккаунт
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <!-- Главный экран (Hero Section) -->
+    <section class="max-w-6xl mx-auto px-6 pt-14 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center animate-fade-in">
+        <div class="lg:col-span-7 space-y-6">
+            <div class="inline-flex items-center gap-2 bg-white border border-slate-200 shadow-sm px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-700">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                Разработано специально для бизнеса в Казахстане (RU / KZ)
+            </div>
+
+            <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
+                Забудьте про ручные Google Forms и сводные таблицы <span class="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">Excel в HR</span>
+            </h1>
+
+            <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
+                ИИ-ассистент за 15 секунд создаст двуязычный опрос под специфику вашей компании, соберет анонимные ответы и сформирует готовый управленческий отчет с планом действий для руководителя.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-4 pt-2">
+                {% if user %}
+                    <a href="/dashboard" class="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold px-7 py-4 rounded-2xl shadow-lg shadow-indigo-500/25 transition transform hover:-translate-y-0.5">
+                        Открыть панель управления →
+                    </a>
+                {% else %}
+                    <a href="/register" class="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold px-7 py-4 rounded-2xl shadow-lg shadow-indigo-500/25 transition transform hover:-translate-y-0.5">
+                        Запустить исследование бесплатно →
+                    </a>
+                    <a href="/login" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold px-6 py-4 rounded-2xl transition">
+                        Войти в кабинет
+                    </a>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 pt-6 border-t border-slate-200/80 text-xs text-slate-500">
+                <div>
+                    <p class="font-extrabold text-lg text-slate-900">10x быстрее</p>
+                    <p>сведение открытых ответов без чтения сотен строк</p>
+                </div>
+                <div>
+                    <p class="font-extrabold text-lg text-slate-900">RU + KZ</p>
+                    <p>единый ИИ-отчет по ответам на двух языках</p>
+                </div>
+                <div>
+                    <p class="font-extrabold text-lg text-slate-900">AES-128</p>
+                    <p>криптографическое шифрование ответов в БД</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Правая колонка: Живой интерактивный превью-макет продукта -->
+        <div class="lg:col-span-5">
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-900/5 p-6 space-y-5 animate-float">
+                <div class="flex justify-between items-center border-b border-slate-100 pb-4">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Пример ИИ-отчета</span>
+                        <h3 class="font-bold text-slate-900 text-base">Диагностика удержания (Retention)</h3>
+                    </div>
+                    <span class="bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold px-3 py-1 rounded-full">Риск: Средний</span>
+                </div>
+
+                <div class="bg-slate-900 text-white p-4 rounded-2xl space-y-2">
+                    <div class="flex items-center justify-between text-xs text-indigo-300 font-semibold">
+                        <span> Вывод ИИ для CEO и HRD</span>
+                        <span>48 анкет (RU/KZ)</span>
+                    </div>
+                    <p class="text-xs text-slate-200 leading-relaxed">
+                        72% жалоб в отделе логистики связаны не с окладом, а с внезапными сменами графика и ручными отчетами в конце смены.
+                    </p>
+                </div>
+
+                <div class="space-y-2.5">
+                    <p class="text-xs font-bold uppercase text-slate-400">Автоматическая категоризация болей</p>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex justify-between items-center text-xs">
+                        <span class="font-semibold text-slate-700">1. График смен и переработки</span>
+                        <span class="bg-rose-100 text-rose-700 font-bold px-2.5 py-0.5 rounded-full">64% упоминаний</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex justify-between items-center text-xs">
+                        <span class="font-semibold text-slate-700">2. Адаптация стажеров</span>
+                        <span class="bg-indigo-100 text-indigo-700 font-bold px-2.5 py-0.5 rounded-full">28% упоминаний</span>
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200/80 p-3.5 rounded-xl text-xs text-emerald-900 flex items-center gap-3">
+                    <span class="text-lg">✅</span>
+                    <span><b>Action Plan готов:</b> 3 конкретных шага для снижения текучки сформированы автоматически.</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Блок: Почему компании переходят на PulseAI -->
+    <section id="features" class="bg-white border-y border-slate-200/80 py-20">
+        <div class="max-w-6xl mx-auto px-6">
+            <div class="text-center max-w-2xl mx-auto mb-14">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Решаем реальную боль HR</span>
+                <h2 class="text-3xl font-extrabold mt-2">От сырых комментариев до готовой стратегии за 3 шага</h2>
+            </div>
+
+            <div id="how-it-works" class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div class="p-7 rounded-3xl bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition space-y-3">
+                    <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white font-bold flex items-center justify-center text-lg shadow-md shadow-indigo-500/20">1</div>
+                    <h3 class="font-bold text-lg">Умная генерация анкет</h3>
+                    <p class="text-sm text-slate-600 leading-relaxed">
+                        Выберите сценарий (Текучка, Адаптация, eNPS) и опишите контекст компании. ИИ сам составит профессиональные вопросы сразу на русском и казахском языках.
+                    </p>
+                </div>
+
+                <div class="p-7 rounded-3xl bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition space-y-3">
+                    <div class="w-11 h-11 rounded-2xl bg-violet-600 text-white font-bold flex items-center justify-center text-lg shadow-md shadow-violet-500/20">2</div>
+                    <h3 class="font-bold text-lg">Анонимный сбор в WhatsApp</h3>
+                    <p class="text-sm text-slate-600 leading-relaxed">
+                        Отправьте защищенную криптографическую ссылку в рабочий чат. Сотрудники проходят опрос за 2 минуты со смартфона без регистрации и страха деанонимизации.
+                    </p>
+                </div>
+
+                <div class="p-7 rounded-3xl bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition space-y-3">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white font-bold flex items-center justify-center text-lg shadow-md shadow-emerald-500/20">3</div>
+                    <h3 class="font-bold text-lg">ИИ-Аналитика и PDF для CEO</h3>
+                    <p class="text-sm text-slate-600 leading-relaxed">
+                        Нейросеть читает все ответы на русском и казахском, группирует проблемы по категориям и выдает готовый управленческий отчет с планом действий.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Блок: Архитектура безопасности -->
+    <section id="security" class="max-w-6xl mx-auto px-6 py-20">
+        <div class="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-xl">
+            <div class="lg:col-span-7 space-y-4">
+                <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-bold px-3 py-1 rounded-full">
+                    🛡️ Корпоративный стандарт защиты данных
+                </span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold">Ваши данные зашифрованы и изолированы</h2>
+                <p class="text-slate-300 text-sm leading-relaxed">
+                    Мы используем современные протоколы защиты, чтобы сотрудники отвечали максимально честно, а коммерческая информация вашей компании оставалась строго конфиденциальной.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 text-xs text-slate-200">
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-emerald-400 font-bold">✓</span>
+                        <span><b>Шифрование БД (Fernet AES-128):</b> текстовые ответы хранятся в базе данных в зашифрованном виде.</span>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-emerald-400 font-bold">✓</span>
+                        <span><b>Защита от перебора ссылок:</b> уникальные UUID-токены исключают доступ к чужим опросам.</span>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-emerald-400 font-bold">✓</span>
+                        <span><b>Хэширование PBKDF2-SHA256:</b> пароли HR-менеджеров защищены криптографической солью.</span>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-emerald-400 font-bold">✓</span>
+                        <span><b>Изоляция компаний:</b> каждый HR-аккаунт имеет доступ исключительно к своим исследованиям.</span>
+                    </div>
+                </div>
+            </div>
+            <div class="lg:col-span-5 flex flex-col items-center lg:items-end justify-center">
+                <a href="/register" class="w-full sm:w-auto text-center bg-white hover:bg-indigo-50 text-slate-900 font-bold px-8 py-4 rounded-2xl shadow-lg transition">
+                    Создать защищенный кабинет HR →
+                </a>
+                <p class="text-xs text-slate-400 mt-3">Регистрация занимает 20 секунд • Бесплатный пилот</p>
+            </div>
+        </div>
+    </section>
+
+    <footer class="border-t border-slate-200/80 py-8 text-center text-xs text-slate-500">
+        <p>© 2026 PulseAI KZ • Интеллектуальная платформа автоматизации HR-процессов для рынка Казахстана</p>
+    </footer>
+</body>
+</html>
