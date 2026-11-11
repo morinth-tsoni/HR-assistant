@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Кабинет HR — AI HR-Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+    <header class="bg-white border-b border-slate-200 px-6 py-4">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">HR</div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">AI HR-Assistant</h1>
+                    <p class="text-xs text-slate-500">Автоматизация опросов и аналитики персонала (RU / KZ)</p>
+                </div>
+            </div>
+            <span class="bg-emerald-100 text-emerald-700 text-xs font-semibold px-3 py-1 rounded-full">MVP • Казахстан</span>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-8 mt-4">
+        <!-- Левая колонка: Генератор опроса -->
+        <div class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-fit">
+            <h2 class="text-lg font-bold mb-1"> Создать умный опрос с ИИ</h2>
+            <p class="text-xs text-slate-500 mb-5">Опишите компанию и проблему — ИИ сам составит анкету на русском и казахском языках.</p>
+
+            <form action="/create-survey" method="POST" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Название компании / Отдела</label>
+                    <input type="text" name="company_name" required placeholder="Например: Сеть кофеен Almaty Coffee"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Бизнес-сценарий</label>
+                    <select name="scenario" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-indigo-600">
+                        <option value="Причины текучки и удержание (Retention)"> Причины текучки и удержание (Retention)</option>
+                        <option value="Адаптация новых сотрудников (Onboarding)"> Адаптация новых сотрудников (Onboarding)</option>
+                        <option value="Пульс-опрос вовлеченности и выгорания (eNPS)"> Пульс-опрос вовлеченности и выгорания (eNPS)</option>
+                        <option value="Диагностика процессов и руководителя отдела"> Диагностика процессов и руководителя отдела</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Контекст компании и боль HR</label>
+                    <textarea name="company_context" rows="4" required
+                        placeholder="Например: Штат 60 человек, бариста и кассиры часто увольняются после 2 месяцев работы. Хотим понять реальные причины: график, отношение управляющих или зарплата."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600"></textarea>
+                </div>
+
+                <button type="submit"
+                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl text-sm transition shadow-sm">
+                    Сгенерировать опросник через ИИ →
+                </button>
+            </form>
+        </div>
+
+        <!-- Правая колонка: Список созданных исследований -->
+        <div class="lg:col-span-7 space-y-4">
+            <h2 class="text-lg font-bold"> Ваши активные исследования</h2>
+
+            {% if not surveys %}
+            <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                <p class="text-slate-500 text-sm">У вас пока нет созданных опросов. Заполните форму слева, чтобы ИИ сгенерировал первую анкету!</p>
+            </div>
+            {% endif %}
+
+            {% for s in surveys %}
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between gap-4">
+                <div>
+                    <div class="flex justify-between items-start gap-2">
+                        <span class="text-xs font-semibold bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg">{{ s.scenario }}</span>
+                        <span class="text-xs font-medium text-slate-500">Ответов собрано: <b class="text-slate-800">{{ s.response_count }}</b></span>
+                    </div>
+                    <h3 class="font-bold text-base mt-2">{{ s.company_name }}</h3>
+                    <p class="text-xs text-slate-500 mt-1">{{ s.company_context }}</p>
+                </div>
+
+                <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                    <a href="/survey/{{ s.id }}" target="_blank"
+                        class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-2 rounded-lg transition">
+                        Открыть анкету сотрудника (RU/KZ)
+                    </a>
+                    <a href="/report/{{ s.id }}"
+                        class="text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-lg transition">
+                         Открыть ИИ-отчет и выводы
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+</body>
+</html>

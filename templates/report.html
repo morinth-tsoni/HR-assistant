@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ИИ-Отчет — {{ company_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-12">
+    <header class="bg-white border-b border-slate-200 px-6 py-4">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <div>
+                <a href="/" class="text-xs font-semibold text-indigo-600 hover:underline">← Вернуться в кабинет HR</a>
+                <h1 class="font-bold text-xl mt-1">{{ company_name }} — Аналитический ИИ-отчет</h1>
+                <p class="text-xs text-slate-500">{{ scenario }}</p>
+            </div>
+            <a href="/survey/{{ survey_id }}" target="_blank"
+                class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 rounded-xl transition">
+                 Открыть анкету сотрудника
+            </a>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto p-6 space-y-6 mt-2">
+        <!-- Верхние метрики -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-semibold uppercase">Собрано ответов</p>
+                <p class="text-3xl font-bold mt-2">{{ response_count }}</p>
+                <p class="text-xs text-slate-400 mt-1">Обезличенные анкеты (RU / KZ)</p>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-semibold uppercase">Средний индекс (из 5.0)</p>
+                <p class="text-3xl font-bold mt-2 text-indigo-600">{{ overall_avg }} <span class="text-base font-normal text-slate-400">/ 5.0</span></p>
+                <p class="text-xs text-slate-400 mt-1">Интегральная оценка лояльности</p>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-semibold uppercase">Уровень риска / Выгорания</p>
+                <p class="text-2xl font-bold mt-2 {% if ai_report.risk_level == 'Высокий' %}text-rose-600{% elif ai_report.risk_level == 'Средний' %}text-amber-600{% else %}text-emerald-600{% endif %}">
+                    {{ ai_report.risk_level }}
+                </p>
+                <p class="text-xs text-slate-400 mt-1">Оценка ИИ на базе ответов</p>
+            </div>
+        </div>
+
+        <!-- Главная выжимка для Директора и Action Plan -->
+        <div class="bg-indigo-950 text-white p-6 rounded-2xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-5 space-y-2">
+                <span class="bg-indigo-800 text-indigo-200 text-xs font-semibold px-3 py-1 rounded-full"> Резюме ИИ для Руководителя</span>
+                <h2 class="text-lg font-bold pt-2">Главный управленческий вывод</h2>
+                <p class="text-sm text-indigo-100 leading-relaxed">{{ ai_report.summary }}</p>
+            </div>
+
+            <div class="lg:col-span-7 bg-indigo-900/60 p-5 rounded-xl border border-indigo-800">
+                <h3 class="text-sm font-bold text-indigo-200 uppercase mb-3"> Рекомендуемый план действий (Action Plan)</h3>
+                <ol class="space-y-2.5 text-sm">
+                    {% for step in ai_report.action_plan %}
+                    <li class="flex gap-3 items-start">
+                        <span class="bg-indigo-500 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5">{{ loop.index }}</span>
+                        <span>{{ step }}</span>
+                    </li>
+                    {% endfor %}
+                </ol>
+            </div>
+        </div>
+
+        <!-- Две колонки: Категории болей и Шкальные метрики -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- ИИ-категоризация открытых ответов -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                    <h3 class="font-bold text-base"> ИИ-категоризация открытых ответов</h3>
+                    <p class="text-xs text-slate-500">Нейросеть сгруппировала текстовые жалобы и предложения по темам</p>
+                </div>
+
+                {% if not ai_report.categories %}
+                <p class="text-xs text-slate-400 py-4">Заполните хотя бы одну анкету по ссылке, чтобы ИИ выделил категории проблем.</p>
+                {% endif %}
+
+                <div class="space-y-3">
+                    {% for cat in ai_report.categories %}
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-sm text-slate-800">{{ cat.topic }}</span>
+                            <span class="text-xs font-semibold bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full">{{ cat.count }}</span>
+                        </div>
+                        <p class="text-xs text-slate-600">{{ cat.insight }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Оценки по шкалам -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                <div>
+                    <h3 class="font-bold text-base"> Оценки по ключевым метрикам</h3>
+                    <p class="text-xs text-slate-500">Средний балл по закрытым вопросам (шкала от 1 до 5)</p>
+                </div>
+
+                <div class="space-y-4">
+                    {% for stat in scale_stats %}
+                    <div>
+                        <div class="flex justify-between text-xs font-medium mb-1">
+                            <span class="text-slate-700 pr-4">{{ stat.question }}</span>
+                            <span class="font-bold text-indigo-600 shrink-0">{{ stat.avg }} / 5</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                            <div class="bg-indigo-600 h-full rounded-full" style="width: {{ stat.percent }}%"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Опрос сотрудников — {{ survey.company_name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen py-8 px-4">
+    <div class="max-w-xl mx-auto">
+        
+        <!-- Шапка анкеты с переключателем RU / KZ -->
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 mb-6">
+            <div class="flex justify-between items-center mb-4">
+                <span class="bg-indigo-50 text-indigo-700 text-xs font-semibold px-3 py-1 rounded-full">
+                     100% Анонимно / Анонимді
+                </span>
+                <div class="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                    <button type="button" id="btn-ru" onclick="setLang('ru')" class="px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-600 transition">RU</button>
+                    <button type="button" id="btn-kz" onclick="setLang('kz')" class="px-3 py-1.5 rounded-lg text-slate-500 transition">KZ</button>
+                </div>
+            </div>
+            <h1 class="text-xl font-bold">{{ survey.company_name }}</h1>
+            <p class="text-xs text-slate-500 mt-1" id="subtitle-text">
+                Ваши ответы помогут улучшить условия работы в компании. Имя указывать не нужно.
+            </p>
+        </div>
+
+        {% if sent %}
+        <div class="bg-emerald-50 border border-emerald-200 p-8 rounded-2xl text-center">
+            <div class="text-4xl mb-3">✅</div>
+            <h2 class="text-lg font-bold text-emerald-900">Спасибо! Ваш ответ записан / Рақмет! Жауабыңыз қабылданды</h2>
+            <p class="text-xs text-emerald-700 mt-2">ИИ-ассистент обезличит данные и передаст общие выводы HR-отделу.</p>
+            <a href="/survey/{{ survey.id }}" class="inline-block mt-5 text-xs font-semibold bg-white border border-emerald-300 text-emerald-800 px-4 py-2 rounded-xl">
+                Отправить еще один тестовый ответ
+            </a>
+        </div>
+        {% else %}
+        <form action="/survey/{{ survey.id }}/submit" method="POST" class="space-y-4">
+            <!-- Выбор отдела -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <label class="block text-sm font-bold mb-2" id="dept-label">Ваш отдел / Бөлімді таңдаңыз</label>
+                <input type="text" name="department" required placeholder="Например: Продажи / Логистика / IT / Зал"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600">
+            </div>
+
+            <!-- Вопросы, сгенерированные ИИ -->
+            {% for q in survey.questions %}
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <p class="text-sm font-semibold mb-3 question-text" data-ru="{{ q.ru }}" data-kz="{{ q.kz }}">
+                    {{ loop.index }}. {{ q.ru }}
+                </p>
+
+                {% if q.type == 'scale' %}
+                <div class="grid grid-cols-5 gap-2 mt-2">
+                    {% for val in [1, 2, 3, 4, 5] %}
+                    <label class="cursor-pointer">
+                        <input type="radio" name="q_{{ q.id }}" value="{{ val }}" required class="peer sr-only">
+                        <div class="text-center py-2.5 rounded-xl border border-slate-200 font-bold text-sm peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 hover:bg-slate-50 transition">
+                            {{ val }}
+                        </div>
+                    </label>
+                    {% endfor %}
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 mt-1.5 px-1">
+                    <span>1 — Совсем нет / Жоқ</span>
+                    <span>5 — Отлично / Өте жақсы</span>
+                </div>
+                {% else %}
+                <textarea name="q_{{ q.id }}" rows="3" required
+                    placeholder="Напишите честно своими словами (можно на русском или казахском)..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600"></textarea>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            <button type="submit" id="submit-btn"
+                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3.5 rounded-2xl text-sm shadow-sm transition">
+                Отправить ответы анонимно →
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <script>
+        function setLang(lang) {
+            const btnRu = document.getElementById('btn-ru');
+            const btnKz = document.getElementById('btn-kz');
+            const questions = document.querySelectorAll('.question-text');
+
+            if (lang === 'kz') {
+                btnKz.className = "px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-600 transition";
+                btnRu.className = "px-3 py-1.5 rounded-lg text-slate-500 transition";
+                document.getElementById('subtitle-text').innerText = "Сіздің жауаптарыңыз компаниядағы жұмыс жағдайын жақсартуға көмектеседі. Аты-жөніңізді көрсетудің қажеті жоқ.";
+                const submitBtn = document.getElementById('submit-btn');
+                if (submitBtn) submitBtn.innerText = "Жауаптарды анонимді түрде жіберу →";
+            } else {
+                btnRu.className = "px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-600 transition";
+                btnKz.className = "px-3 py-1.5 rounded-lg text-slate-500 transition";
+                document.getElementById('subtitle-text').innerText = "Ваши ответы помогут улучшить условия работы в компании. Имя указывать не нужно.";
+                const submitBtn = document.getElementById('submit-btn');
+                if (submitBtn) submitBtn.innerText = "Отправить ответы анонимно →";
+            }
+
+            questions.forEach((el, index) => {
+                const text = el.getAttribute('data-' + lang);
+                el.innerText = (index + 1) + ". " + text;
+            });
+        }
+    </script>
+</body>
+</html>
