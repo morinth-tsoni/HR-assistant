@@ -1,0 +1,1 @@
+"""HR platform backend package."""

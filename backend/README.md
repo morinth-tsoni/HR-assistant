@@ -1,0 +1,77 @@
+# Backend
+
+The API is a FastAPI application under `src/hr_platform`. Database connections are created from `DATABASE_URL`; credentials are supplied by the local Compose configuration, never stored in source files. Alembic migration `0002_hr_access_and_surveys` adds HR users, revocable sessions and draft surveys; `0003_public_collection` adds publication snapshots and synthetic responses; `0004_reports_and_demo` adds action plans, comment categories and a persistent database-mode marker. Run all migrations before starting the API.
+
+## Local checks
+
+Install the locked runtime and development dependencies from the repository root:
+
+```powershell
+uv sync --project backend --locked
+& .\backend\.venv\Scripts\python.exe -m pytest -c backend\pyproject.toml backend\tests
+```
+
+## Run on the host (PowerShell)
+
+Run all commands below from the repository root after installing dependencies. Start a disposable local PostgreSQL instance first; for the example database use `docker compose --env-file .env.example up -d db`.
+
+Set the environment explicitly. Neither `.env.example` nor the prototype's `.env` is loaded automatically by the new application. The values below match the local defaults in [.env.example](../.env.example); adjust the database URL and browser origin if you change them. `PYTHONPATH` must point to `backend/src`, because the project is not installed as a Python package.
+
+```powershell
+$env:APP_ENV = 'development'
+$env:APP_DATA_MODE = 'standard'
+$env:SURVEY_COLLECTION_MODE = 'synthetic'
+$env:DATABASE_URL = 'postgresql+psycopg://hr_platform:local-development-only@localhost:5432/hr_platform'
+$env:WEB_ORIGIN = 'http://localhost:5173'
+$env:SESSION_SECRET = 'development-only-session-secret-change-for-production'
+$env:PYTHONPATH = (Resolve-Path .\backend\src).Path
+
+& .\backend\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
+```
+
+After the migration succeeds, create an HR account in the same terminal:
+
+```powershell
+& .\backend\.venv\Scripts\python.exe -m hr_platform.auth.cli create-hr --email hr@example.com
+```
+
+The command prompts for a password twice rather than accepting it as an argument; use at least 12 characters. Then start the API:
+
+```powershell
+& .\backend\.venv\Scripts\python.exe -m uvicorn hr_platform.main:app --reload --no-access-log
+```
+
+In another terminal, run `npm --prefix web ci` and `npm --prefix web run dev` from the repository root. Open `http://localhost:5173`; Vite proxies `/api` to the backend. For the full Compose workflow, including account creation inside the API container, see the [root README](../README.md#локальный-запуск).
+
+## Synthetic collection and integration checks
+
+`SURVEY_COLLECTION_MODE` accepts only `disabled` (the default) or `synthetic`. Disabled mode blocks publication and public reads/submissions with HTTP 503; HR can still close an open survey. Synthetic mode requires explicit `synthetic_acknowledged: true` in each response. This acknowledgement is a demonstration safeguard, not automatic detection of real data; use a dedicated disposable instance and database. There is no real-data mode or approval for a pilot.
+
+Publication freezes the question list. Published and closed surveys cannot be edited or deleted through the draft API; closing revokes collection for that link. Public reads expose only title, objective and published questions, never internal company context. Submissions use the selected language and question IDs, with strict scale bounds and a 4000-character text limit; unknown question IDs and extra fields are rejected. Responses store only survey ID, answers, language, generated response ID and submission time; no respondent account, IP or user-agent is stored by the application model. Infrastructure logs still require separate review. Shared links permit repeated submissions; there is no respondent tracking or exactly-once guarantee.
+
+To run the HTTP integration checks, create a synthetic HR account in a disposable local instance with migrations applied and synthetic collection enabled. Set `HR_INTEGRATION_ORIGIN` to its web origin and `HR_INTEGRATION_EMAIL` / `HR_INTEGRATION_PASSWORD` to that test account in the environment. From the repository root:
+
+```powershell
+& .\backend\.venv\Scripts\python.exe backend\tests\integration_hr_flow.py
+& .\backend\.venv\Scripts\python.exe backend\tests\integration_collection_flow.py
+# Requires the isolated demo instance:
+& .\backend\.venv\Scripts\python.exe backend\tests\integration_reporting_flow.py
+```
+
+The first check exercises draft CRUD and session revocation. The second exercises publication, validation, submission and closure through the web proxy. Its published/closed survey remains in the disposable database for inspection. The third checks the four scenarios, empty/small reports, arithmetic, action-plan revisions and manual categorization. The scripts accept only localhost origins and must never run against a customer database.
+
+## Reports and demo isolation
+
+Closed surveys expose `GET /api/surveys/{id}/report` and `PUT /api/surveys/{id}/actions` to their owner; writes require CSRF. Reports revalidate each answer, use per-question denominators and hide means/distributions below five valid values. This is a demonstration display threshold, not an approved pilot policy. Plans are replaced atomically with an expected revision, preventing stale writes.
+
+`APP_DATA_MODE=standard` uses `DATABASE_URL`; `demo` requires a distinct `DEMO_DATABASE_URL` and a matching persistent `instance_settings` marker. Startup and database sessions check the marker. CLI account creation and Alembic use the same active database selection. Initial demo provisioning rejects nonempty databases. In demo mode only, the generator and raw comments/manual categories are enabled; standard reports omit raw text and themes. The demo cookie is `hr_demo_session`, so it does not overwrite `hr_session` on the same host.
+
+Use the standalone [demo instructions](../docs/development/demo.md) for Compose, generation and the complete workflow. Keep standard/demo secrets, credentials and volumes separate.
+
+## Deployment boundaries
+
+`WEB_ORIGIN` must match the browser origin. In production, `APP_ENV=production` requires an HTTPS origin and a unique `SESSION_SECRET` of at least 32 characters; HTTPS must reach the app directly or through a properly trusted TLS proxy. The development Compose configuration is not production-ready, and real responses remain prohibited until the pilot gate is approved.
+
+The Compose API container applies migrations before starting the local development server; production deployments must use a controlled migration step and production secret management. Access logs are disabled in the provided commands to avoid recording public survey tokens.
+
+The dated verification results and known limitations are recorded in the [handoff](../docs/planning/handoff.md#проверки-и-известные-ограничения).

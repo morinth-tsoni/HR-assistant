@@ -1,0 +1,42 @@
+# Standalone demo stack: separate database, credentials, ports and Docker volume.
+services:
+  db:
+    image: postgres:16.9
+    environment:
+      POSTGRES_DB: hr_platform_demo
+      POSTGRES_USER: hr_demo
+      POSTGRES_PASSWORD: local-demo-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hr_demo -d hr_platform_demo"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - demo-postgres-data:/var/lib/postgresql/data
+  api:
+    build: ./backend
+    environment:
+      APP_ENV: development
+      APP_DATA_MODE: demo
+      # Reference URL is compared for isolation and is never opened in demo mode.
+      DATABASE_URL: ${DATABASE_URL:?Set the standard database reference using .env.example}
+      DEMO_DATABASE_URL: postgresql+psycopg://hr_demo:local-demo-only@db:5432/hr_platform_demo
+      SESSION_SECRET: demo-only-session-secret-isolated-from-standard
+      SURVEY_COLLECTION_MODE: synthetic
+      WEB_ORIGIN: http://localhost:${DEMO_WEB_PORT:-5174}
+    command: ["sh", "-c", "alembic upgrade head && uvicorn hr_platform.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:-8001}:8000"
+  web:
+    build: ./web
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${DEMO_WEB_PORT:-5174}:5173"
+volumes:
+  demo-postgres-data:
