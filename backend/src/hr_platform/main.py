@@ -14,6 +14,8 @@ from hr_platform.surveys.reports_router import router as reports_router
 from hr_platform.database import get_database_engine, validate_database_mode
 from hr_platform.settings import get_data_mode
 from sqlalchemy.orm import Session
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 
 logger = logging.getLogger(__name__)
@@ -55,3 +57,14 @@ app.include_router(reports_router)
 @app.get("/api/health", tags=["health"])
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/ready", tags=["health"])
+def readiness_check() -> JSONResponse:
+    try:
+        with Session(get_database_engine()) as database:
+            validate_database_mode(database)
+            database.execute(text("SELECT 1"))
+        return JSONResponse(content={"status": "ready"})
+    except (RuntimeError, SQLAlchemyError):
+        return JSONResponse(status_code=503, content={"status": "unavailable"})

@@ -1,0 +1,162 @@
+"""Verify clean standard/demo deployments, browser flow and PostgreSQL recovery.
+
+Creates only uniquely named disposable Docker projects; preserves the user's
+running hr-demo project. Requires locked Python/npm dependencies and Chromium.
+"""
+
+import argparse
+from datetime import datetime, UTC
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+from database_backup import backup, db_container, metadata, restore, sql
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = ROOT / "artifacts"
+
+
+def run(command: list[str], *, env: dict | None = None, capture: bool = False) -> str:
+    result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if capture else None, text=capture)
+    if result.returncode:
+        if capture:
+            print(result.stderr[-6000:], file=sys.stderr)
+        raise RuntimeError(f"Command failed: {command[0]} {command[1]}")
+    return result.stdout.strip() if capture else ""
+
+
+def unused_port() -> int:
+    with socket.socket() as connection:
+        connection.bind(("127.0.0.1", 0))
+        return connection.getsockname()[1]
+
+
+def wait_ready(origin: str) -> None:
+    deadline = time.monotonic() + 90
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    while time.monotonic() < deadline:
+        try:
+            with opener.open(origin + "/api/ready", timeout=3) as response:
+                if json.load(response) == {"status": "ready"}:
+                    return
+        except (OSError, urllib.error.URLError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("The disposable deployment did not become ready")
+
+
+def database_fingerprint(container: str, database: str | None = None) -> dict:
+    names = ["hr_users", "surveys", "survey_responses", "instance_settings"]
+    # Deterministic fingerprints retain no HR text in artifacts or logs.
+    return {name: sql(container, f"SELECT md5(COALESCE(string_agg(row_to_json(t)::text, '' ORDER BY t.id), '')) FROM {name} t", database) for name in names}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-no-cache", action="store_true")
+    args = parser.parse_args()
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm:
+        raise SystemExit("npm must be available")
+    ARTIFACTS.mkdir(exist_ok=True)
+    suffix = uuid.uuid4().hex[:10]
+    standard_project, demo_project = f"hr-delivery-{suffix}-standard", f"hr-delivery-{suffix}-demo"
+    env = os.environ.copy()
+    # Do not inherit a user's restored/demo/customer database address or credentials.
+    env.pop("DEMO_DATABASE_URL", None)
+    env.update(APP_ENV="development", APP_DATA_MODE="standard", POSTGRES_DB="hr_delivery_standard", POSTGRES_USER="hr_delivery_standard", POSTGRES_PASSWORD=secrets.token_urlsafe(24), DATABASE_URL="postgresql+psycopg://unused:unused@127.0.0.1:1/standard_reference", SESSION_SECRET="delivery-check-only-session-secret-isolated")
+    ports = set()
+    while len(ports) < 5:
+        ports.add(unused_port())
+    db_port, api_port, web_port, demo_api, demo_web = sorted(ports)
+    env.update(DB_PORT=str(db_port), API_PORT=str(api_port), WEB_PORT=str(web_port), WEB_ORIGIN=f"http://localhost:{web_port}", DEMO_API_PORT=str(demo_api), DEMO_WEB_PORT=str(demo_web))
+    standard = ["docker", "compose", "--env-file", ".env.example", "-f", "compose.yaml", "-p", standard_project]
+    demo = ["docker", "compose", "--env-file", ".env.example", "-f", "compose.demo.yaml", "-p", demo_project]
+    success = False
+    try:
+        print("[1/6] Backend/frontend checks", flush=True)
+        run([sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml", "backend/tests"], env=env)
+        run([npm, "--prefix", "web", "test"], env=env)
+        run([npm, "--prefix", "web", "run", "build"], env=env)
+
+        print("[2/6] Clean standard and demo Docker projects", flush=True)
+        for compose in (standard, demo):
+            run(compose + ["build"] + (["--no-cache"] if args.build_no_cache else []), env=env, capture=True)
+            run(compose + ["up", "-d", "--wait", "--wait-timeout", "90"], env=env, capture=True)
+        origin = f"http://localhost:{demo_web}"
+        wait_ready(f"http://localhost:{web_port}")
+        wait_ready(origin)
+        standard_db = db_container("compose.yaml", standard_project, ".env.example")
+        demo_db = db_container("compose.demo.yaml", demo_project, ".env.example")
+        assert metadata(standard_db)["data_mode"] == "standard"
+        assert metadata(demo_db)["data_mode"] == "demo"
+        normal_before = database_fingerprint(standard_db)
+        api_id = run(demo + ["ps", "-q", "api"], env=env, capture=True)
+
+        print("[3/6] Provision disposable HR account and run real Playwright flow", flush=True)
+        env.update(HR_DELIVERY_PASSWORD=secrets.token_urlsafe(20), HR_E2E_ORIGIN=origin, HR_E2E_EMAIL="delivery@example.test", HR_E2E_DISPOSABLE="1")
+        env["HR_E2E_PASSWORD"] = env["HR_DELIVERY_PASSWORD"]
+        seed = "import os; from hr_platform.auth import cli; cli.getpass=lambda _:os.environ['HR_DELIVERY_PASSWORD']; cli.create_hr_account('delivery@example.test')"
+        run(["docker", "exec", "-e", "HR_DELIVERY_PASSWORD", api_id, "python", "-c", seed], env=env, capture=True)
+        run([npm, "--prefix", "web", "run", "test:e2e"], env=env)
+
+        print("[4/6] Binary PostgreSQL backup, checksum and restore to a NEW database", flush=True)
+        archive = ARTIFACTS / f"delivery-{suffix}.dump"
+        before = database_fingerprint(demo_db)
+        backup(demo_db, archive)
+        restored_name = "delivery_restored_" + suffix
+        restore(demo_db, archive, restored_name, "demo")
+        assert database_fingerprint(demo_db, restored_name) == before
+        assert sql(demo_db, "SELECT count(*) FROM hr_sessions WHERE revoked_at IS NULL", restored_name) == "0"
+        # Repeating restore must refuse the now-existing target, without changing it.
+        try:
+            restore(demo_db, archive, restored_name, "demo")
+        except ValueError as error:
+            assert "already exists" in str(error)
+        else:
+            raise AssertionError("Restore unexpectedly accepted an existing target")
+
+        print("[5/6] Report from restored storage; source and standard DB remain unchanged", flush=True)
+        restore_url = "postgresql+psycopg://hr_demo:local-demo-only@db:5432/" + restored_name
+        verify_report = "from sqlalchemy import select; from sqlalchemy.orm import Session; from hr_platform.database import get_database_engine,validate_database_mode; from hr_platform.surveys.models import Survey,SurveyResponse; from hr_platform.surveys.reporting import build_report; s=Session(get_database_engine()); validate_database_mode(s); survey=s.scalar(select(Survey).where(Survey.status=='closed')); rows=list(s.scalars(select(SurveyResponse).where(SurveyResponse.survey_id==survey.id))); report=build_report(survey,rows,demo_mode=True); assert report.total_responses==13 and len(report.actions.items)==1; s.close(); print('Restored report and action plan verified')"
+        run(["docker", "exec", "-e", "DEMO_DATABASE_URL=" + restore_url, api_id, "python", "-c", verify_report], env=env, capture=True)
+        assert database_fingerprint(demo_db) == before
+        assert database_fingerprint(standard_db) == normal_before
+        run(["docker", "exec", api_id, "alembic", "check"], env=env, capture=True)
+        standard_api = run(standard + ["ps", "-q", "api"], env=env, capture=True)
+        run(["docker", "exec", standard_api, "alembic", "check"], env=env, capture=True)
+        for container in (api_id, run(demo + ["ps", "-q", "web"], env=env, capture=True)):
+            assert run(["docker", "exec", container, "id", "-u"], capture=True) != "0"
+        success = True
+        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "static build", "fresh Docker volumes", "standard/demo readiness", "Playwright employee and HR flow", "binary backup integrity", "restore without overwrite", "restored report/actions", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
+        (ARTIFACTS / "delivery-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    finally:
+        if not success:
+            for compose in (standard, demo):
+                try:
+                    logs = run(compose + ["logs", "--no-color", "--tail", "30", "api", "web"], env=env, capture=True)
+                    print(logs[-6000:], file=sys.stderr)
+                except RuntimeError:
+                    pass
+        print("[6/6] Remove only the two disposable verification projects and their volumes", flush=True)
+        for compose in (demo, standard):
+            try:
+                run(compose + ["down", "--volumes", "--remove-orphans"], env=env, capture=True)
+            except RuntimeError:
+                print("Cleanup failed for " + compose[-1], file=sys.stderr)
+    if success:
+        print("Delivery verification passed; evidence is in artifacts/delivery-result.json", flush=True)
+
+
+if __name__ == "__main__":
+    main()

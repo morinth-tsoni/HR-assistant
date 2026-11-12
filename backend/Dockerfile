@@ -13,4 +13,7 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
 
+RUN useradd --uid 10001 --create-home app
+USER app
+
 CMD ["uvicorn", "hr_platform.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

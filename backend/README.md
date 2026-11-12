@@ -75,3 +75,5 @@ Use the standalone [demo instructions](../docs/development/demo.md) for Compose,
 The Compose API container applies migrations before starting the local development server; production deployments must use a controlled migration step and production secret management. Access logs are disabled in the provided commands to avoid recording public survey tokens.
 
 The dated verification results and known limitations are recorded in the [handoff](../docs/planning/handoff.md#проверки-и-известные-ограничения).
+
+For the full delivery check (including Playwright and restoring a PostgreSQL backup into a new database), see the [delivery runbook](../docs/development/delivery.md). `/api/health` is process liveness; `/api/ready` checks database availability and its persistent mode marker and returns 503 when unavailable. These plain-HTTP healthchecks belong to the local development/demo deployment; production TLS/proxy checks need the separate pilot review.

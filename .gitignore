@@ -230,3 +230,5 @@ backups/
 artifacts/
 playwright-report/
 test-results/
+*.dump
+*.dump.json

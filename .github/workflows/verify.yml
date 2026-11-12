@@ -1,0 +1,43 @@
+name: Verify demo delivery
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked dependencies and browser
+        run: |
+          python -m pip install uv==0.13.7
+          uv sync --project backend --locked
+          npm --prefix web ci
+          npm --prefix web exec -- playwright install --with-deps chromium
+      - name: Verify clean delivery and recovery
+        run: backend/.venv/bin/python scripts/verify_delivery.py --build-no-cache
+      - name: Upload non-database evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-evidence
+          path: |
+            artifacts/delivery-result.json
+            artifacts/delivery-report.png
+            artifacts/e2e/**
+          if-no-files-found: ignore
+          retention-days: 7
