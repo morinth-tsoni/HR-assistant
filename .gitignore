@@ -218,3 +218,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local IDE state, databases and delivery artifacts
+.idea/
+.junie/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+backups/
+artifacts/
+playwright-report/
+test-results/
+*.dump
+*.dump.json
