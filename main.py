@@ -135,6 +135,8 @@ def init_db():
 
 init_db()
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
 def get_ai_client():
     api_key = os.getenv("GEMINI_API_KEY")
     if api_key and api_key != "вставь_сюда_свой_ключ":
@@ -280,7 +282,7 @@ async def create_survey(
     if client:
         try:
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=GEMINI_MODEL,
                 contents=prompt,
                 config=types.GenerateContentConfig(response_mime_type="application/json")
             )
@@ -454,7 +456,7 @@ async def view_report(request: Request, token: str):
         """
         try:
             res = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=GEMINI_MODEL,
                 contents=prompt,
                 config=types.GenerateContentConfig(response_mime_type="application/json")
             )
