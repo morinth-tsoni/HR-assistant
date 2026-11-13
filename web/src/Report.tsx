@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { ApiError, errorMessage, request } from "./api";
 import type { ActionItem, ActionPlan, Auth, DemoComment, SurveyReport } from "./api";
 
-export default function Report({ surveyId, auth, onBack, onUnauthorized, onDirtyChange, managedNavigation = false }: { surveyId: string; auth: Auth; onBack: () => void; onUnauthorized: (error: unknown) => void; onDirtyChange?: (dirty: boolean) => void; managedNavigation?: boolean }) {
+export default function Report({ surveyId, auth, onBack, onUnauthorized, onDirtyChange, managedNavigation = false, actionsOnly = false }: { surveyId: string; auth: Auth; onBack: () => void; onUnauthorized: (error: unknown) => void; onDirtyChange?: (dirty: boolean) => void; managedNavigation?: boolean; actionsOnly?: boolean }) {
   const [report, setReport] = useState<SurveyReport | null>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [categories, setCategories] = useState<Record<string, string>>({});
@@ -68,11 +68,12 @@ export default function Report({ surveyId, auth, onBack, onUnauthorized, onDirty
 
   return <section className="stack" aria-labelledby="report-heading">
     <div className="actions">{!managedNavigation && <button type="button" className="link-button" disabled={busy} onClick={() => { if (managedNavigation || !dirty || window.confirm("Вернуться к списку? Несохранённые изменения будут потеряны.")) onBack(); }}>← К списку</button>}<button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm("Обновить отчёт? Несохранённые изменения будут потеряны.")) { setMessage(""); setAttempt((value) => value + 1); } }}>Обновить отчёт</button></div>
-    <h2 id="report-heading">Отчёт{report ? `: ${report.title}` : ""}</h2>
+    <h2 id="report-heading">{actionsOnly ? "План действий" : "Отчёт"}{report ? `: ${report.title}` : ""}</h2>
     {busy && <p role="status">Загрузка…</p>}
     {error && <p ref={errorRef} tabIndex={-1} role="alert" className="error">{error}</p>}
     {message && <p role="status">{message}</p>}
     {report && <>
+      {!actionsOnly && <>
       {report.demo_mode && <aside className="notice"><strong>Демонстрационные данные</strong><p>Ответы вымышлены. Показатели не описывают реальную компанию.</p></aside>}
       <section className="panel stack" aria-label="Ограничения отчёта"><strong>Отправок формы: {report.total_responses}</strong>
         <p>{report.status === "empty" ? "Ответов пока нет. Средние и распределения не рассчитываются." : report.status === "insufficient_data" ? "Недостаточно данных для отображения показателей." : "Описательная статистика по валидным ответам. Это не прогноз и не объяснение причин."}</p>
@@ -96,6 +97,7 @@ export default function Report({ surveyId, auth, onBack, onUnauthorized, onDirty
           <div><button type="button" className="secondary" disabled={busy} aria-label={`Сохранить тему комментария ${index + 1}`} onClick={() => saveCategory(comment)}>Сохранить тему</button></div>
         </article>)}
       </section>}
+      </>}
       <section className="panel stack" aria-labelledby="actions-heading"><h3 id="actions-heading">План действий HR</h3><p>Сформулируйте действия самостоятельно. Система сохраняет ваш план и не выдаёт его за автоматические выводы.</p>
         <form className="stack" noValidate onSubmit={saveActions}><fieldset className="stack editor-fields" disabled={busy}>
           {actions.length === 0 && <p>Действий пока нет.</p>}

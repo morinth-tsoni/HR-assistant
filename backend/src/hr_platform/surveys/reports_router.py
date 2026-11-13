@@ -10,6 +10,8 @@ from hr_platform.database import get_database_session, require_demo_database
 from hr_platform.settings import is_demo_mode
 from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey, SurveyResponse
+from hr_platform.cases.models import SurveyInvitation
+from hr_platform.surveys.analysis import eligible_responses
 from hr_platform.surveys.report_schemas import ActionsRead, ActionsUpdate, CategoryUpdate, DemoResponseCreate, SurveyReport
 from hr_platform.surveys.reporting import actions_for, build_report
 from hr_platform.surveys.router import get_company_survey
@@ -22,12 +24,11 @@ router = APIRouter(prefix="/api/surveys", tags=["reports and demo"])
 def require_closed(survey: Survey) -> None:
     if survey.status != "closed":
         raise HTTPException(status_code=409, detail="Close collection before viewing the report or planning actions")
-    require_legacy_report(survey)
 
 
 def require_legacy_report(survey: Survey) -> None:
     if survey.collection_kind != "common" or any(item["type"] not in {"scale", "text"} for item in (survey.published_questions or survey.questions)):
-        raise HTTPException(status_code=409, detail="The structured report for this collection is implemented in the next reporting stage")
+        raise HTTPException(status_code=409, detail="Legacy plans, generation and categories require a common scale/text survey; use analysis for current results")
 
 
 @router.get("/{survey_id}/report", response_model=SurveyReport)
@@ -43,7 +44,8 @@ def read_report(
     if demo:
         require_demo_database(database)
     responses = database.scalars(select(SurveyResponse).where(SurveyResponse.survey_id == survey.id).order_by(SurveyResponse.id)).all()
-    return build_report(survey, list(responses), demo_mode=demo)
+    invitations = {row.id: row for row in database.scalars(select(SurveyInvitation).where(SurveyInvitation.survey_id == survey.id))} if survey.collection_kind == "personal" else {}
+    return build_report(survey, eligible_responses(survey, responses, invitations), demo_mode=demo)
 
 
 @router.put("/{survey_id}/actions", response_model=ActionsRead)
@@ -55,6 +57,7 @@ def save_actions(
 ) -> ActionsRead:
     survey = get_company_survey(survey_id, database, lock=True)
     require_closed(survey)
+    require_legacy_report(survey)
     if survey.actions_revision != payload.expected_revision:
         raise HTTPException(status_code=409, detail="The action plan changed. Reload the report before saving")
     survey.action_plan = [item.model_dump(mode="json") for item in payload.items]
@@ -109,6 +112,7 @@ def categorize_comment(
     require_demo_database(database)
     survey = get_company_survey(survey_id, database)
     require_closed(survey)
+    require_legacy_report(survey)
     response = database.scalar(select(SurveyResponse).where(SurveyResponse.id == response_id, SurveyResponse.survey_id == survey.id).with_for_update())
     question = next((item for item in survey.published_questions if item["id"] == question_id and item["type"] == "text"), None)
     value = response.answers.get(question_id) if response and isinstance(response.answers, dict) else None

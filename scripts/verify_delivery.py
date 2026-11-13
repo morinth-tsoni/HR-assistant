@@ -56,7 +56,7 @@ def wait_ready(origin: str) -> None:
 
 
 def database_fingerprint(container: str, database: str | None = None) -> dict:
-    names = ["hr_users", "surveys", "survey_responses", "survey_cases", "survey_invitations", "instance_settings"]
+    names = ["hr_users", "surveys", "survey_responses", "survey_cases", "survey_invitations", "survey_analysis_versions", "instance_settings"]
     # Deterministic fingerprints retain no HR text in artifacts or logs.
     return {name: sql(container, f"SELECT md5(COALESCE(string_agg(row_to_json(t)::text, '' ORDER BY t.id), '')) FROM {name} t", database) for name in names}
 
@@ -149,6 +149,8 @@ def main() -> None:
         assert int(sql(demo_db, "SELECT count(*) FROM survey_invitations", restored_name)) >= 3
         assert int(sql(demo_db, "SELECT count(*) FROM survey_responses r JOIN survey_invitations i ON i.id=r.invitation_id AND i.survey_id=r.survey_id WHERE i.completed_at IS NOT NULL AND i.person_name_snapshot IS NOT NULL", restored_name)) >= 1
         assert sql(demo_db, "SELECT count(*) FROM survey_cases c JOIN hr_users h ON h.id=c.created_by_id WHERE NOT h.is_active", restored_name) == "1"
+        assert int(sql(demo_db, "SELECT count(*) FROM survey_analysis_versions", restored_name)) >= 3
+        assert sql(demo_db, "SELECT count(*) FROM survey_analysis_versions v JOIN hr_users h ON h.id=v.created_by_id WHERE v.snapshot->>'method_version'='demo-v1' AND jsonb_array_length(v.snapshot::jsonb->'questions') > 0", restored_name) == sql(demo_db, "SELECT count(*) FROM survey_analysis_versions", restored_name)
         assert database_fingerprint(demo_db) == before
         assert database_fingerprint(standard_db) == normal_before
         run(["docker", "exec", api_id, "alembic", "check"], env=env, capture=True)
@@ -157,7 +159,7 @@ def main() -> None:
         for container in (api_id, run(demo + ["ps", "-q", "web"], env=env, capture=True)):
             assert run(["docker", "exec", container, "id", "-u"], capture=True) != "0"
         success = True
-        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "palette contrast", "static build", "fresh Docker volumes", "standard/demo readiness", "populated 0004 migration and downgrade", "PostgreSQL FKs and uniqueness", "concurrent revisions and last administrator", "shared HR workspace and case history", "Playwright employee and HR flow", "deep links, history, mobile keyboard and RU/KZ", "four-type preparation, autosave, conflict and lost acknowledgement", "restored template origin", "four-type named collection and immediate answer", "personal token rotation, revocation, expiry and concurrent submits", "binary backup integrity", "restore without overwrite", "restored report/actions/cases/invitations", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
+        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "palette contrast", "static build", "fresh Docker volumes", "standard/demo readiness", "populated 0004 migration and downgrade", "PostgreSQL FKs and uniqueness", "concurrent revisions and last administrator", "shared HR workspace and case history", "Playwright employee and HR flow", "deep links, history, mobile keyboard and RU/KZ", "four-type preparation, autosave, conflict and lost acknowledgement", "restored template origin", "four-type named collection and immediate answer", "personal token rotation, revocation, expiry and concurrent submits", "four-type live metrics, UTC periods and evidence", "manual versions, conflict and idempotent lost acknowledgement", "restored immutable analysis snapshots", "binary backup integrity", "restore without overwrite", "restored report/actions/cases/invitations", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
         (ARTIFACTS / "delivery-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         if not success:

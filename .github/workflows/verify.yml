@@ -45,6 +45,7 @@ jobs:
             artifacts/stage-2/**
             artifacts/stage-3/**
             artifacts/stage-4/**
+            artifacts/stage-5/**
             artifacts/palette-result.json
           if-no-files-found: ignore
           retention-days: 7

@@ -224,6 +224,41 @@ def verify_personal_concurrency(engine):
         assert saved.token_hash == token_digest(next(result["path"].split("/")[-1] for code, result in issued if code == 200))
 
 
+def verify_analysis_concurrency(engine):
+    from uuid import uuid4
+    from hr_platform.surveys.analysis import calculate_analysis
+    from hr_platform.surveys.analysis_router import ManualAnalysis, save_analysis
+    from hr_platform.surveys.models import AnalysisVersion
+
+    with Session(engine) as database:
+        survey = database.get(Survey, "duplicate-send")
+        survey.status = "closed"
+        database.commit()
+        snapshot = calculate_analysis(survey, database, visible_sources=True)
+    barrier = Barrier(2)
+
+    def save(i):
+        with Session(engine) as database:
+            context = AuthenticatedContext(user=database.get(HRUser, f"admin-{i}"), session=database.get(HRSession, f"session-{i}"))
+            payload = ManualAnalysis(request_id=uuid4(), expected_revision=0, fingerprint=snapshot["fingerprint"], summary=f"Manual analysis by HR {i}")
+            barrier.wait(timeout=10)
+            try:
+                return 201, save_analysis(survey.id, payload, context, database), payload
+            except HTTPException as error:
+                return error.status_code, None, payload
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, (1, 2)))
+    assert sorted(code for code, _, _ in results) == [201, 409]
+    _, winner, original_payload = next(result for result in results if result[0] == 201)
+    with Session(engine) as database:
+        context = AuthenticatedContext(user=database.get(HRUser, winner["created_by_id"]), session=database.get(HRSession, "session-1"))
+        repeated = save_analysis(survey.id, original_payload, context, database)
+        assert repeated["id"] == winner["id"]
+        assert database.scalar(select(func.count()).select_from(AnalysisVersion)) == 1
+        assert database.scalar(select(AnalysisVersion)).snapshot["fingerprint"] == snapshot["fingerprint"]
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -240,6 +275,7 @@ def run_disposable_postgres_checks():
         verify_postgres_constraints(engine)
         verify_postgres_concurrency(engine)
         verify_personal_concurrency(engine)
+        verify_analysis_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL migration, FKs, HR/admin revisions, duplicate submit and close/revoke/rotation races passed.")
+    print("PostgreSQL migration, FKs, HR/admin revisions, collection races and concurrent/idempotent manual analysis passed.")

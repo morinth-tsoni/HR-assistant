@@ -10,7 +10,7 @@ import Editor from "../features/surveys/Editor";
 import { directions, listPath } from "../features/surveys/directions";
 import CollectionPanel from "../features/surveys/CollectionPanel";
 import { personal, legacyReport } from "../features/surveys/collection-policy";
-import { NamedResponseList } from "./Responses";
+import AnalysisPanel from "../features/reports/AnalysisPanel";
 import Report from "../Report";
 import { NavigationGuard } from "../shared/ui/NavigationGuard";
 import { Empty, Failure, Loading, Status } from "../shared/ui/States";
@@ -51,19 +51,21 @@ export function NewSurvey() {
 export function SurveyPage() {
   const { id, tab = "overview" } = useParams(); const { t } = useTranslation(); const session = useSession(), navigate = useNavigate();
   const query = useWorkspaceQuery<Survey>(`/surveys/${encodeURIComponent(id!)}`);
-  const [held, setHeld] = useState<Survey | null>(null); const [reportDirty, setReportDirty] = useState(false);
+  const [held, setHeld] = useState<Survey | null>(null); const [reportDirty, setReportDirty] = useState(false); const [analysisDirty, setAnalysisDirty] = useState(false);
+  const analysisChanged = useCallback((value: boolean) => setAnalysisDirty(value), []);
   useEffect(() => { if (query.data) setHeld(query.data); }, [query.data]);
   const reportChanged = useCallback((value: boolean) => { setReportDirty(value); if (value) session.buffers.set(`report:${id}`, true); else session.buffers.delete(`report:${id}`); }, [id, session.buffers]);
   if (!held) return query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : <Loading />;
   const survey = query.data ?? held;
   const destination = listPath(survey.scenario);
   if (!["overview", "questions", "collection", "results", "actions"].includes(tab)) return <Empty title={t("notFound")} description={t("missingCopy")} to={`/surveys/${id}/overview`} action={t("surveyOverview")} />;
-  return <>{tab !== "questions" && <NavigationGuard dirty={reportDirty} onDiscard={() => { session.buffers.delete(`report:${id}`); setReportDirty(false); }} />}<Link className="back-link" to={destination}>{t("backList")}</Link>
+  return <>{tab !== "questions" && <NavigationGuard includeSearch dirty={reportDirty || analysisDirty} onDiscard={() => { session.buffers.delete(`report:${id}`); for (const key of session.buffers.keys()) if (key.startsWith(`analysis:${session.identity!.user.id}:${id}:`)) session.buffers.delete(key); setReportDirty(false); setAnalysisDirty(false); }} />}<Link className="back-link" to={destination}>{t("backList")}</Link>
     <PageHeading title={survey.title} /><div className={styles.metadata}><Status status={survey.status} /><span>{t("questionCount", { count: survey.questions.length })}</span><span>{t("revision", { revision: survey.revision })}</span></div>
     <nav className={styles.tabs} aria-label={t("surveys")}>{[["overview", "surveyOverview"], ["questions", "questionTab"], ["collection", "collectionTab"], ["results", "resultsTab"], ["actions", "actions"]].map(([path, label]) => <NavLink key={path} to={`/surveys/${id}/${path}`}>{t(label)}</NavLink>)}</nav>
     {tab === "overview" && <section className="panel stack"><h2>{t("objective")}</h2><p>{survey.objective || t("noObjective")}</p><h2>{t("participation")}</h2><p>{t(personal(survey) ? "collectPersonal" : "collectCommon")}</p><div><Link className="button" to={`/surveys/${id}/${survey.status === "draft" ? "questions" : survey.status === "published" ? "collection" : "results"}`}>{t(survey.status === "draft" ? "edit" : survey.status === "published" ? "collectionTab" : "report")}</Link></div></section>}
     {tab === "questions" && <Editor survey={held} latest={query.data} />}
     {tab === "collection" && <CollectionPanel survey={survey} />}
-    {(tab === "results" || tab === "actions") && (tab === "actions" && !legacyReport(survey) ? <Empty title={t("actions")} description={t("collectActionsUnavailable")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : personal(survey) ? <NamedResponseList survey={survey} /> : !legacyReport(survey) ? <Empty title={t("collectReportNext")} description={t("collectReportNextCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : survey.status !== "closed" ? <Empty title={t("noSignals")} description={t("draftCollectionCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : <div lang="ru"><Report key={`${id}:${tab}`} surveyId={survey.id} auth={session.identity!} onUnauthorized={() => { /* request() notifies the session provider. */ }} onBack={() => navigate(destination)} onDirtyChange={reportChanged} managedNavigation /></div>)}
+    {tab === "results" && (survey.status === "draft" ? <Empty title={t("noSignals")} description={t("draftCollectionCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : <AnalysisPanel survey={survey} onDirtyChange={analysisChanged} />)}
+    {(tab === "actions" || tab === "results" && survey.status === "closed" && legacyReport(survey)) && (legacyReport(survey) && survey.status === "closed" ? <div lang="ru"><Report key={`${id}:${tab}`} surveyId={survey.id} auth={session.identity!} onUnauthorized={() => {}} onBack={() => navigate(destination)} onDirtyChange={reportChanged} managedNavigation actionsOnly /></div> : <Empty title={t("actions")} description={t("collectActionsUnavailable")} to={`/surveys/${id}/collection`} action={t("collectionTab")} />)}
   </>;
 }

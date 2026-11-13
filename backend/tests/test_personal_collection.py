@@ -77,7 +77,7 @@ async def test_four_types_follow_frozen_contract_and_named_answers_are_immediate
             assert (await employee.post(public + "/responses", json=VALID)).status_code == 201  # Shared link is not a unique person count.
         assert (await hr.post(base + "/close")).status_code == 200
         assert (await employee.post(public + "/responses", json=VALID)).status_code == 410
-        assert (await hr.get(base + "/report")).status_code == 409  # Stage 5 owns structured reporting.
+        assert (await hr.get(base + "/report")).status_code == 200  # Stage 5 supports four types.
 
 
 @pytest.mark.parametrize("changes", [
