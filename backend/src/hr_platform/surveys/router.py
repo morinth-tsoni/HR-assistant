@@ -1,7 +1,7 @@
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey
 from hr_platform.surveys.schemas import (
     CURRENT_SCENARIOS,
+    ExpectedRevision,
     QuestionType,
     Scenario,
     SurveyCreate,
@@ -21,6 +22,7 @@ from hr_platform.surveys.schemas import (
     SurveyUpdate,
 )
 from hr_platform.surveys.templates import SURVEY_TEMPLATES
+from hr_platform.surveys.catalog import TEMPLATE_CATALOG
 
 
 router = APIRouter(prefix="/api/surveys", tags=["surveys"])
@@ -44,7 +46,7 @@ def get_company_survey(survey_id: str, database: Session, *, lock: bool = False)
 def list_survey_templates(
     _: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> list[SurveyTemplateRead]:
-    return [template for scenario, template in SURVEY_TEMPLATES.items() if scenario in CURRENT_SCENARIOS]
+    return list(TEMPLATE_CATALOG.values())
 
 
 @router.post("", response_model=SurveyRead, status_code=status.HTTP_201_CREATED)
@@ -53,12 +55,16 @@ def create_survey(
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
-    template = SURVEY_TEMPLATES[payload.scenario]
+    template = TEMPLATE_CATALOG.get(payload.template_id) if payload.template_id else SURVEY_TEMPLATES[payload.scenario]
+    if template is None or template.scenario != payload.scenario:
+        raise HTTPException(status_code=422, detail="Choose a template belonging to the selected direction")
     questions = payload.questions if payload.questions is not None else template.questions
     survey = Survey(
         created_by_id=context.user.id,
         title=payload.title,
         scenario=payload.scenario.value,
+        template_id=template.id if payload.template_id else None,
+        template_version=template.version if payload.template_id else None,
         objective=payload.objective,
         company_context=payload.company_context,
         status=SurveyStatus.DRAFT.value,
@@ -124,12 +130,15 @@ def update_survey(
 @router.delete("/{survey_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_survey(
     survey_id: str,
+    expected_revision: int = Query(ge=1),
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> Response:
     survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only draft surveys can be deleted")
+    if survey.revision != expected_revision:
+        raise HTTPException(status_code=409, detail="Survey has changed; reload before deleting")
     database.delete(survey)
     database.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -138,6 +147,7 @@ def delete_survey(
 @router.post("/{survey_id}/publish", response_model=SurveyRead)
 def publish_survey(
     survey_id: str,
+    payload: ExpectedRevision,
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
@@ -145,6 +155,8 @@ def publish_survey(
     survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.DRAFT.value:
         raise HTTPException(status_code=409, detail="Only draft surveys can be published")
+    if survey.revision != payload.expected_revision:
+        raise HTTPException(status_code=409, detail="Survey has changed; review the saved version before publishing")
     if survey.scenario not in CURRENT_SCENARIOS:
         raise HTTPException(status_code=409, detail="Historical scenarios are read-only")
     if survey.scenario == Scenario.EXIT or any(question["type"] in {QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE} for question in survey.questions):
@@ -156,6 +168,7 @@ def publish_survey(
     survey.published_at = datetime.now(UTC)
     survey.updated_at = survey.published_at
     survey.status = SurveyStatus.PUBLISHED.value
+    survey.revision += 1
     database.commit()
     database.refresh(survey)
     return serialize_survey(survey)
@@ -171,6 +184,7 @@ def close_survey(
     if survey.status != SurveyStatus.PUBLISHED.value:
         raise HTTPException(status_code=409, detail="Only published surveys can be closed")
     survey.status = SurveyStatus.CLOSED.value
+    survey.revision += 1
     survey.closed_at = datetime.now(UTC)
     survey.updated_at = survey.closed_at
     database.commit()

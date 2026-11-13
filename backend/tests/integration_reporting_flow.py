@@ -26,7 +26,7 @@ def main() -> None:
             created = client.post("/api/surveys", json={"title": f"Demo report: {scenario}, {count} responses", "scenario": scenario})
             expect_status(created, 201)
             base = f"/api/surveys/{created.json()['id']}"
-            expect_status(client.post(base + "/publish"), 200)
+            expect_status(client.post(base + "/publish", json={"expected_revision": 1}), 200)
             if count:
                 expect_status(client.post(base + "/demo-responses", json={"count": count, "seed": 42}), 201)
             expect_status(client.post(base + "/close"), 200)

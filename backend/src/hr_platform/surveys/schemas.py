@@ -73,6 +73,7 @@ class SurveyQuestion(BaseModel):
 class SurveyCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
     scenario: Scenario
+    template_id: str | None = Field(default=None, max_length=64, pattern=r"^[a-z0-9_-]+$")
     objective: str | None = Field(default=None, max_length=2000)
     company_context: str | None = Field(default=None, max_length=2000)
     questions: list[SurveyQuestion] | None = Field(default=None, min_length=1, max_length=40)
@@ -128,6 +129,8 @@ class SurveyRead(BaseModel):
     id: str
     created_by_id: str
     revision: int
+    template_id: str | None = None
+    template_version: int | None = None
     title: str
     scenario: Scenario
     objective: str | None
@@ -142,6 +145,8 @@ class SurveyRead(BaseModel):
 
 
 class SurveyTemplateRead(BaseModel):
+    id: str | None = None
+    version: int = 1
     scenario: Scenario
     title_ru: str
     title_kk: str
@@ -149,6 +154,11 @@ class SurveyTemplateRead(BaseModel):
     description_kk: str
     translations_need_review: bool = True
     questions: list[SurveyQuestion]
+
+
+class ExpectedRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=1, strict=True)
 
 
 class PublicSurveyRead(BaseModel):

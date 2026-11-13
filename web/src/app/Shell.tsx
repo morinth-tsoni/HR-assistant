@@ -18,6 +18,7 @@ function Navigation({ close, activePath }: { close?: () => void; activePath?: st
 export default function Shell() {
   const session = useSession(); const { t } = useTranslation(); const location = useLocation(); const navigate = useNavigate();
   const [menu, setMenu] = useState(false); const [error, setError] = useState<unknown>(null);
+  const [exitMessage, setExitMessage] = useState("");
   const match = location.pathname.match(/^\/(surveys|cases)\/([^/]+)/);
   const entity = useWorkspaceQuery<{ scenario?: string; case_type?: string }>(match ? `/${match[1]}/${encodeURIComponent(match[2])}` : "/navigation", !!match && match[2] !== "new");
   const activePath = directions.find((direction) => direction.scenario === (entity.data?.scenario ?? entity.data?.case_type ?? new URLSearchParams(location.search).get("scenario")))?.path;
@@ -38,6 +39,8 @@ export default function Shell() {
   const identity = session.identity;
   const current = sections.find(({ to }) => to !== "/" && (location.pathname.startsWith(to) || activePath === to));
   async function logout() {
+    if ([...session.buffers.values()].some((buffer) => typeof buffer === "object" && buffer !== null && "inFlight" in buffer && buffer.inFlight)) { setExitMessage(t("editorWaitLogout")); return; }
+    setExitMessage("");
     if (session.buffers.size && !window.confirm(t("unsavedCopy"))) return;
     try { await session.logout(); navigate("/login", { replace: true }); } catch (failure) { setError(failure); }
   }
@@ -49,7 +52,7 @@ export default function Shell() {
       <div className={styles.breadcrumb}><span>{t("workspace")}</span><span>/</span><span>{t(current?.name ?? "overview")}</span></div>
       <div className={styles.account}><LanguageSwitch /><span className={styles.avatar}>{identity.user.email.slice(0, 2).toUpperCase()}</span><div className={styles.accountText}><strong>{identity.user.email}</strong><span>{t(identity.user.is_admin ? "admin" : "hr")}</span></div><button className="quiet-button" onClick={logout}>{t("logout")}</button></div>
     </header><div className={styles.banner}><span /><strong>{t(identity.demo_mode ? "demo" : "synthetic")}</strong></div>
-      <main id="main-content" tabIndex={-1} className={styles.main}>{error != null && <Failure error={error} />}<Outlet key={identity.user.id} /></main>
+      <main id="main-content" tabIndex={-1} className={styles.main}>{exitMessage && <p className="notice" role="alert">{exitMessage}</p>}{error != null && <Failure error={error} />}<Outlet key={identity.user.id} /></main>
     </div>
     <Dialog.Root open={session.expired}><Dialog.Portal><Dialog.Overlay className="dialog-overlay" /><Dialog.Content className="dialog-content" onEscapeKeyDown={(event) => event.preventDefault()} onPointerDownOutside={(event) => event.preventDefault()}><Dialog.Title>{t("sessionExpired")}</Dialog.Title><Dialog.Description>{t("reauthCopy")}</Dialog.Description><LoginForm reauth /></Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>;

@@ -134,10 +134,10 @@ async def test_four_question_types_preserve_bilingual_option_ids_and_gate_incomp
         updated = await client.patch(f"/api/surveys/{survey['id']}", json={"expected_revision": 1, "questions": survey["questions"]})
         assert updated.status_code == 200
         assert updated.json()["questions"][2]["options"][0]["id"] == "support"
-        assert (await client.post(f"/api/surveys/{survey['id']}/publish")).status_code == 409
+        assert (await client.post(f"/api/surveys/{survey['id']}/publish", json={"expected_revision": 1})).status_code == 409
         exit_draft = await client.post("/api/surveys", json={"title": "Exit draft", "scenario": "exit"})
         assert exit_draft.status_code == 201
-        assert (await client.post(f"/api/surveys/{exit_draft.json()['id']}/publish")).status_code == 409
+        assert (await client.post(f"/api/surveys/{exit_draft.json()['id']}/publish", json={"expected_revision": 1})).status_code == 409
 
 
 @pytest.mark.parametrize("changes", [
@@ -201,7 +201,7 @@ async def test_historical_scenarios_are_readable_shared_and_never_relabelled(wor
                 survey = (await peer.get(path)).json()
                 assert survey["scenario"] == scenario and survey["questions"][0]["id"] == "old-text"
                 assert (await peer.patch(path, json={"expected_revision": 1, "title": "Do not overwrite"})).status_code == 409
-                assert (await peer.post(path + "/publish")).status_code == 409
+                assert (await peer.post(path + "/publish", json={"expected_revision": 1})).status_code == 409
             assert (await peer.get(f"/api/surveys/{scenario}-closed/report")).status_code == 200
 
 

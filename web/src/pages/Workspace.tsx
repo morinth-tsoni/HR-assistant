@@ -34,7 +34,7 @@ export function useSurveyOperations() {
   const session = useSession(); const client = useQueryClient();
   return useMutation({ mutationFn: async ({ survey, action }: { survey: Survey; action: "publish" | "close" | "delete" | "demo-responses" }) => {
     if (!session.auth) throw new Error("Session is locked");
-    return request<Survey | { created: number }>(`/surveys/${survey.id}${action === "delete" ? "" : "/" + action}`, { method: action === "delete" ? "DELETE" : "POST", csrf: session.auth.csrf_token, ...(action === "demo-responses" ? { body: { count: 12, seed: 42 } } : {}) });
+    return request<Survey | { created: number }>(`/surveys/${survey.id}${action === "delete" ? "?expected_revision=" + survey.revision : "/" + action}`, { method: action === "delete" ? "DELETE" : "POST", csrf: session.auth.csrf_token, ...(action === "demo-responses" ? { body: { count: 12, seed: 42 } } : action === "publish" ? { body: { expected_revision: survey.revision } } : {}) });
   }, onSuccess: () => { void client.invalidateQueries({ queryKey: ["workspace"] }); } });
 }
 export function SurveyCard({ survey }: { survey: Survey }) {

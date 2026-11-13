@@ -46,7 +46,7 @@ def enable_demo(engine: Engine, monkeypatch: pytest.MonkeyPatch, client: AsyncCl
 
 
 async def close(client: AsyncClient, survey: dict) -> None:
-    assert (await client.post(f"/api/surveys/{survey['id']}/publish")).status_code == 200
+    assert (await client.post(f"/api/surveys/{survey['id']}/publish", json={"expected_revision": 1})).status_code == 200
     assert (await client.post(f"/api/surveys/{survey['id']}/close")).status_code == 200
 
 
@@ -132,7 +132,7 @@ async def test_lifecycle_and_shared_hr_access_are_enforced_for_reports_and_actio
     base = f"/api/surveys/{survey['id']}"
     assert (await client.get(base + "/report")).status_code == 409
     assert (await client.put(base + "/actions", json={"expected_revision": 0, "items": []})).status_code == 409
-    assert (await client.post(base + "/publish")).status_code == 200
+    assert (await client.post(base + "/publish", json={"expected_revision": 1})).status_code == 200
     assert (await client.get(base + "/report")).status_code == 409
     assert (await client.post(base + "/close")).status_code == 200
     with Session(engine) as database:
@@ -151,7 +151,7 @@ async def test_lifecycle_and_shared_hr_access_are_enforced_for_reports_and_actio
 async def test_demo_generator_and_manual_categories_are_isolated(context, monkeypatch: pytest.MonkeyPatch) -> None:
     client, survey, engine, _ = context
     base = f"/api/surveys/{survey['id']}"
-    assert (await client.post(base + "/publish")).status_code == 200
+    assert (await client.post(base + "/publish", json={"expected_revision": 1})).status_code == 200
     assert (await client.post(base + "/demo-responses", json={})).status_code == 403
     enable_demo(engine, monkeypatch, client)
     assert (await client.post(base + "/demo-responses", json={"count": 101})).status_code == 422
@@ -193,7 +193,7 @@ async def test_generator_respects_each_scenario_and_produces_a_complete_report(c
     survey = (await client.post("/api/surveys", json={"title": "Scenario demonstration", "scenario": scenario})).json()
     base = f"/api/surveys/{survey['id']}"
     assert (await client.post(base + "/demo-responses", json={})).status_code == 409
-    assert (await client.post(base + "/publish")).status_code == 200
+    assert (await client.post(base + "/publish", json={"expected_revision": 1})).status_code == 200
     assert (await client.post(base + "/demo-responses", json={"count": 12})).status_code == 201
     assert (await client.post(base + "/close")).status_code == 200
     report = (await client.get(base + "/report")).json()
@@ -204,7 +204,7 @@ async def test_generator_respects_each_scenario_and_produces_a_complete_report(c
 
 async def test_demo_mode_cannot_override_a_standard_database_marker(context, monkeypatch) -> None:
     client, survey, engine, _ = context
-    assert (await client.post(f"/api/surveys/{survey['id']}/publish")).status_code == 200
+    assert (await client.post(f"/api/surveys/{survey['id']}/publish", json={"expected_revision": 1})).status_code == 200
     monkeypatch.setenv("APP_DATA_MODE", "demo")
     response = await client.post(f"/api/surveys/{survey['id']}/demo-responses", json={})
     assert response.status_code == 500

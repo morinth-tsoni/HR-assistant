@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+import { QuestionFields, answerErrors } from "./shared/ui/QuestionFields";
+import type { Answers } from "./shared/ui/QuestionFields";
 import { ApiError, request } from "./api";
 import type { PublicSurvey as Survey } from "./api";
 
@@ -42,7 +44,7 @@ type ErrorKey = "notFound" | "closed" | "disabled" | "network" | "loadError" | "
 export default function PublicSurvey({ token }: { token: string }) {
   const [language, setLanguage] = useState<"ru" | "kk">("ru");
   const [survey, setSurvey] = useState<Survey | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number | string>>({});
+  const [answers, setAnswers] = useState<Answers>({});
   const [acknowledged, setAcknowledged] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -68,14 +70,7 @@ export default function PublicSurvey({ token }: { token: string }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!survey || sending) return;
-    for (const question of survey.questions) {
-      const value = answers[question.id];
-      if (value === undefined || (typeof value === "string" && !value.trim())) {
-        if (question.required) { setError("missing"); return; }
-      } else if (question.type === "scale" && (typeof value !== "number" || !Number.isInteger(value) || value < question.scale_min! || value > question.scale_max!)) {
-        setError("invalid"); return;
-      }
-    }
+    if (Object.keys(answerErrors(survey.questions, answers, language)).length) { setError("missing"); return; }
     if (!acknowledged) { setError("acknowledge"); return; }
     setSending(true); setError(null);
     try {
@@ -100,11 +95,7 @@ export default function PublicSurvey({ token }: { token: string }) {
         {survey && !unavailable && <form className="stack" noValidate onSubmit={submit}>
           <section className="panel"><h2>{survey.title}</h2>{survey.objective && <p>{survey.objective}</p>}<p className="privacy-copy">{text.privacy}</p></section>
           <fieldset disabled={sending} className="stack editor-fields">
-            {survey.questions.map((question, index) => <fieldset key={question.id} className="panel question stack">
-              <legend>{index + 1}. {language === "ru" ? question.text_ru : question.text_kk}</legend>
-              <p className="optional">{question.required ? text.required : text.optional}</p>
-              {question.type === "scale" ? <><div className="scale-options">{Array.from({ length: question.scale_max! - question.scale_min! + 1 }, (_, offset) => question.scale_min! + offset).map((value) => <label className="scale-option" key={value}><input type="radio" name={question.id} value={value} required={question.required} checked={answers[question.id] === value} onChange={() => setAnswers((current) => ({ ...current, [question.id]: value }))} /><span>{value}</span></label>)}</div>{!question.required && <button type="button" className="link-button" onClick={() => setAnswers((current) => { const next = { ...current }; delete next[question.id]; return next; })}>{text.clear}</button>}</> : <textarea aria-label={language === "ru" ? question.text_ru : question.text_kk} required={question.required} maxLength={4000} value={answers[question.id] ?? ""} onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))} />}
-            </fieldset>)}
+            <QuestionFields questions={survey.questions} answers={answers} onChange={setAnswers} language={language} prefix="employee" />
             <label className="checkbox panel"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />{text.ack}</label>
             <div><button disabled={sending}>{sending ? text.sending : text.send}</button></div>
           </fieldset>

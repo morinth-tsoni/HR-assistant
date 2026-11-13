@@ -14,6 +14,7 @@ test("HR publishes, employee submits, HR closes and saves an evidence-based demo
   await page.getByRole("link", { name: "Создать опрос", exact: true }).click();
   await page.getByLabel("Название", { exact: true }).fill(title);
   await page.getByRole("combobox").selectOption("pulse");
+  await page.getByRole("radio", { name: /Короткий пульс/ }).check();
   await page.getByRole("button", { name: "Создать черновик", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Редактор опроса", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "← К списку", exact: true }).click();

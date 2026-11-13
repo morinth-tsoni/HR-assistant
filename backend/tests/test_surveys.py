@@ -80,7 +80,7 @@ async def test_hr_can_create_edit_list_and_delete_a_draft_survey(
             headers={"Origin": WEB_ORIGIN},
         )
         listing = await client.get("/api/surveys")
-        delete = await client.delete(f"/api/surveys/{survey['id']}", headers={"Origin": WEB_ORIGIN})
+        delete = await client.delete(f"/api/surveys/{survey['id']}?expected_revision=2", headers={"Origin": WEB_ORIGIN})
         missing = await client.get(f"/api/surveys/{survey['id']}")
 
     assert create.status_code == 201

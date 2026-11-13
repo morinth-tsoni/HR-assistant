@@ -17,6 +17,8 @@ class Survey(Base):
     )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     scenario: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    template_id: Mapped[str | None] = mapped_column(String(64))
+    template_version: Mapped[int | None] = mapped_column(Integer)
     objective: Mapped[str | None] = mapped_column(Text, nullable=True)
     company_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)

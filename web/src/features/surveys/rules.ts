@@ -9,6 +9,6 @@ export function choiceDraft(survey: Survey) {
 }
 
 export function editable(survey: Survey) {
-  return survey.status === "draft" && !historical(survey) && !choiceDraft(survey);
+  return survey.status === "draft" && !historical(survey);
 }
 

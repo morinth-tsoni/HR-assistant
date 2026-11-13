@@ -1,6 +1,6 @@
 # Backend
 
-The API is a FastAPI application under `src/hr_platform`. Database connections are created from `DATABASE_URL`; credentials are supplied by the local Compose configuration, never stored in source files. Alembic migration `0002_hr_access_and_surveys` adds HR users, revocable sessions and draft surveys; `0003_public_collection` adds publication snapshots and synthetic responses; `0004_reports_and_demo` adds action plans, comment categories and a persistent database-mode marker. `0005_product_foundation` adds shared HR access, explicit administrators, draft revisions, cases and invitation/response constraints. Run all migrations before starting the API.
+The API is a FastAPI application under `src/hr_platform`. Database connections are created from `DATABASE_URL`; credentials are supplied by the local Compose configuration, never stored in source files. Alembic migration `0002_hr_access_and_surveys` adds HR users, revocable sessions and draft surveys; `0003_public_collection` adds publication snapshots and synthetic responses; `0004_reports_and_demo` adds action plans, comment categories and a persistent database-mode marker. `0005_product_foundation` adds shared HR access, explicit administrators, draft revisions, cases and invitation/response constraints. `0006_template_origin` adds nullable template identity/version without changing existing questions or answers. Run all migrations before starting the API.
 
 ## Local checks
 
@@ -47,7 +47,7 @@ In another terminal, run `npm --prefix web ci` and `npm --prefix web run dev` fr
 
 See the [contract](../docs/architecture/stage-1-contract.md) and [verification record](../docs/development/stage-1-verification.md). All authenticated active HR share company surveys, reports, actions and cases. `created_by_id` remains authorship metadata. Historical retention/department-process surveys remain readable with their original semantics; their drafts cannot be edited or published. New surveys accept onboarding/pulse/exit; exit and choice questions remain draft-only until their collection flow is implemented.
 
-`PATCH /api/surveys/{id}` requires `expected_revision` (initially 1); a successful update increments `revision`, a stale update returns 409 without overwriting saved data. Revision checks on publication/deletion and autosave UI are deferred to stages 3–4.
+`PATCH /api/surveys/{id}` requires `expected_revision` (initially 1); a successful update increments `revision`, a stale update returns 409 without overwriting saved data. Stage 3 implements autosave and comparison in the UI. POST publication requires JSON `{ "expected_revision": N }`; DELETE requires `?expected_revision=N`. Both reject stale versions with 409. Publication and closure increment the survey revision.
 
 Only explicitly assigned admins can GET/POST `/api/admin/hr-users` and PATCH `/{id}` (`is_active`, `is_admin`). Deactivation revokes all sessions; reactivation does not restore them. The last active admin is retained. Existing accounts remain non-admin after migration. Bootstrap an existing active account with `python -m hr_platform.auth.cli grant-admin --email hr@example.com`; the CLI is an operator command, not a public registration endpoint. Account removal is not exposed, and the author FK is RESTRICT. No editable company-settings endpoint is currently exposed.
 
@@ -87,3 +87,9 @@ The Compose API container applies migrations before starting the local developme
 The dated verification results and known limitations are recorded in the [handoff](../docs/planning/handoff.md#проверки-и-известные-ограничения).
 
 For the full delivery check (including Playwright and restoring a PostgreSQL backup into a new database), see the [delivery runbook](../docs/development/delivery.md). `/api/health` is process liveness; `/api/ready` checks database availability and its persistent mode marker and returns 503 when unavailable. These plain-HTTP healthchecks belong to the local development/demo deployment; production TLS/proxy checks need the separate pilot review.
+
+## Survey preparation (stage 3)
+
+`GET /api/surveys/templates` now returns six versioned bilingual bases. Send `template_id` with its matching scenario in POST `/api/surveys`; the server copies the questions and retains template_id/template_version. Both fields remain null for historical surveys and clients creating without an explicit template; no retroactive template is assigned. The catalog and review limits are documented in [survey bases](../docs/product/survey-bases.md).
+
+The four-type editor autosaves valid drafts with sequential expected revisions, keeps subsequent input during a request, pauses after network errors and compares server/local versions on conflict. It reads the server before replaying an uncertain write. Public preview shares answer fields with the employee form and sends no responses. Backend publication of exit/choice drafts stays blocked until stage 4. See the [contract](../docs/architecture/stage-3-contract.md) and [verification](../docs/development/stage-3-verification.md).

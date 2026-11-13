@@ -65,12 +65,12 @@ def main() -> None:
             expect_status(listing, 200)
             if survey_id not in {item["id"] for item in listing.json()}:
                 raise RuntimeError("Created survey was not listed")
-            expect_status(client.delete(f"/api/surveys/{survey_id}", headers=headers), 204)
+            expect_status(client.delete(f"/api/surveys/{survey_id}?expected_revision=2", headers=headers), 204)
             deleted = True
             expect_status(client.get(f"/api/surveys/{survey_id}"), 404)
         finally:
             if not deleted:
-                client.delete(f"/api/surveys/{survey_id}", headers=headers)
+                client.delete(f"/api/surveys/{survey_id}?expected_revision=2", headers=headers)
 
         expect_status(client.post("/api/auth/logout", headers=headers), 200)
         expect_status(client.get("/api/auth/me", headers={"Cookie": f"{cookie_name}={session_cookie}"}), 401)

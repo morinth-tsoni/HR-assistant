@@ -43,7 +43,7 @@ async def draft(app_with_database: tuple[FastAPI, Engine], monkeypatch: pytest.M
 
 
 async def publish(hr: AsyncClient, survey: dict) -> dict:
-    response = await hr.post(f"/api/surveys/{survey['id']}/publish")
+    response = await hr.post(f"/api/surveys/{survey['id']}/publish", json={"expected_revision": 1})
     assert response.status_code == 200
     return response.json()
 
@@ -93,24 +93,24 @@ async def test_responses_are_validated_saved_without_identity_and_closed_link_is
 async def test_any_hr_with_csrf_can_change_lifecycle_and_published_form_is_immutable(draft) -> None:
     hr, public, survey, engine = draft
     base = f"/api/surveys/{survey['id']}"
-    assert (await public.post(base + "/publish")).status_code == 401
-    assert (await hr.post(base + "/publish", headers={"X-CSRF-Token": ""})).status_code == 403
+    assert (await public.post(base + "/publish", json={"expected_revision": 1})).status_code == 401
+    assert (await hr.post(base + "/publish", json={"expected_revision": 1}, headers={"X-CSRF-Token": ""})).status_code == 403
     assert (await hr.post(base + "/close")).status_code == 409
     await publish(hr, survey)
-    assert (await hr.post(base + "/publish")).status_code == 409
+    assert (await hr.post(base + "/publish", json={"expected_revision": 1})).status_code == 409
     assert (await hr.patch(base, json={"expected_revision": 1, "title": "Changed title"})).status_code == 409
-    assert (await hr.delete(base)).status_code == 409
+    assert (await hr.delete(base + "?expected_revision=1")).status_code == 409
     with Session(engine) as database:
         database.add(HRUser(email="other@example.com", password_hash=hash_password("synthetic-test-password")))
         database.commit()
     login = await public.post("/api/auth/login", json={"email": "other@example.com", "password": "synthetic-test-password"})
     public.headers["X-CSRF-Token"] = login.json()["csrf_token"]
-    assert (await public.post(base + "/publish")).status_code == 409
+    assert (await public.post(base + "/publish", json={"expected_revision": 1})).status_code == 409
     assert (await public.post(base + "/close", headers={"X-CSRF-Token": ""})).status_code == 403
     assert (await public.post(base + "/close")).status_code == 200
     assert (await hr.post(base + "/close")).status_code == 409
     assert (await hr.patch(base, json={"expected_revision": 1, "title": "Changed closed title"})).status_code == 409
-    assert (await hr.delete(base)).status_code == 409
+    assert (await hr.delete(base + "?expected_revision=1")).status_code == 409
 
 
 @pytest.mark.parametrize("changes", [
@@ -158,7 +158,7 @@ async def test_invalid_or_rotated_token_and_cross_origin_are_rejected(draft) -> 
 async def test_collection_is_explicitly_synthetic_and_disabled_by_default(draft, monkeypatch: pytest.MonkeyPatch) -> None:
     hr, public, survey, _ = draft
     monkeypatch.delenv("SURVEY_COLLECTION_MODE")
-    assert (await hr.post(f"/api/surveys/{survey['id']}/publish")).status_code == 503
+    assert (await hr.post(f"/api/surveys/{survey['id']}/publish", json={"expected_revision": 1})).status_code == 503
     monkeypatch.setenv("SURVEY_COLLECTION_MODE", "synthetic")
     published = await publish(hr, survey)
     monkeypatch.setenv("SURVEY_COLLECTION_MODE", "disabled")

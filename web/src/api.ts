@@ -12,6 +12,8 @@ export type Question = {
 };
 
 export type Template = {
+  id?: string | null;
+  version?: number;
   scenario: Scenario;
   title_ru: string;
   title_kk: string;
@@ -24,6 +26,8 @@ export type Template = {
 export type Survey = {
   id: string;
   revision: number;
+  template_id?: string | null;
+  template_version?: number | null;
   created_by_id: string;
   title: string;
   scenario: Scenario;
@@ -65,10 +69,12 @@ export type SurveyReport = {
 
 export class ApiError extends Error {
   status: number;
+  issues?: { loc: (string | number)[]; msg: string; type: string }[];
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, issues?: ApiError["issues"]) {
     super(message);
     this.status = status;
+    this.issues = issues;
   }
 }
 
@@ -87,13 +93,15 @@ export async function request<T>(path: string, options: { method?: string; body?
   if (!response.ok) {
     if (response.status === 401 && !options.anonymous && !path.startsWith("/auth/")) window.dispatchEvent(new Event("hr:session-expired"));
     let detail = "";
+    let issues: ApiError["issues"];
     try {
       const data: unknown = await response.json();
       if (typeof data === "object" && data !== null && "detail" in data && typeof data.detail === "string") detail = data.detail;
+      if (typeof data === "object" && data !== null && "detail" in data && Array.isArray(data.detail)) issues = data.detail;
     } catch {
       // Some errors do not have a JSON body.
     }
-    throw new ApiError(response.status, detail || `Ошибка сервера (${response.status})`);
+    throw new ApiError(response.status, detail || `Ошибка сервера (${response.status})`, issues);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

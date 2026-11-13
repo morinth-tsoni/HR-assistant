@@ -7,8 +7,9 @@ import type { Auth, Question, Survey, Template } from "./api";
 
 const question: Question = { id: "stable_id", type: "scale", text_ru: "Как дела?", text_kk: "Қалайсыз?", required: true, scale_min: 1, scale_max: 5 };
 const survey: Survey = { id: "survey-1", revision: 1, created_by_id: "user-1", title: "Тестовый опрос", scenario: "pulse", objective: null, company_context: null, status: "draft", questions: [question], created_at: "2026-11-01", updated_at: "2026-11-01", public_token: null, published_at: null, closed_at: null };
-const templates: Template[] = (["onboarding", "pulse", "exit"] as const).map((scenario) => ({ scenario, title_ru: `RU ${scenario}`, title_kk: `KZ ${scenario}`, description_ru: `Описание ${scenario}`, description_kk: `Сипаттама ${scenario}`, translations_need_review: true, questions: [question] }));
+const templates: Template[] = (["onboarding", "pulse", "exit"] as const).map((scenario) => ({ id: `${scenario}_base`, version: 1, scenario, title_ru: `RU ${scenario}`, title_kk: `KZ ${scenario}`, description_ru: `Описание ${scenario}`, description_kk: `Сипаттама ${scenario}`, translations_need_review: true, questions: [question] }));
 let users: { id: string; email: string; is_admin: boolean; is_active: boolean }[];
+let heldPatch: Promise<void> | null;
 let auth: Auth, loggedIn: boolean, items: Survey[], detail: Survey, patchStatus: number, listFailure: boolean, loginUserId: string;
 function response(data: unknown, status = 200) { return { ok: status >= 200 && status < 300, status, json: async () => data } as Response; }
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -22,12 +23,13 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/surveys/missing") return response({ detail: "Survey not found" }, 404);
   if (path === "/api/surveys/survey-1" && method === "GET") return response(detail);
   if (path === "/api/surveys/survey-1" && method === "PATCH") {
+    if (heldPatch) await heldPatch;
     if (patchStatus !== 200) return response({ detail: "Rejected" }, patchStatus);
     const { expected_revision, ...changes } = JSON.parse(String(init?.body));
     if (expected_revision !== detail.revision) return response({ detail: "Conflict" }, 409);
     detail = { ...detail, ...changes, revision: detail.revision + 1 }; items = [detail]; return response(detail);
   }
-  if (path === "/api/surveys/survey-1" && method === "DELETE") { items = []; return response(null, 204); }
+  if (path === "/api/surveys/survey-1?expected_revision=1" && method === "DELETE") { items = []; return response(null, 204); }
   if (path === "/api/surveys/survey-1/publish") { detail = { ...detail, status: "published", public_token: "public-token" }; items = [detail]; return response(detail); }
   if (path === "/api/surveys/survey-1/close") { detail = { ...detail, status: "closed" }; items = [detail]; return response(detail); }
   if (path === "/api/cases") return response([]);
@@ -41,7 +43,7 @@ function calls(path: string, method: string) { return fetchMock.mock.calls.filte
 function open(path = "/") { const router = createAppRouter([path]); render(<App router={router} />); return router; }
 beforeEach(async () => {
   loggedIn = true; auth = { user: { id: "user-1", email: "hr@example.com", is_admin: false }, csrf_token: "csrf-value", demo_mode: true }; loginUserId = "user-1";
-  users = []; items = [survey]; detail = survey; patchStatus = 200; listFailure = false;
+  heldPatch = null; users = []; items = [survey]; detail = survey; patchStatus = 200; listFailure = false;
   fetchMock.mockClear(); vi.stubGlobal("fetch", fetchMock); vi.stubGlobal("scrollTo", vi.fn());
   await i18n.changeLanguage("ru");
 });
@@ -79,7 +81,10 @@ it("объясняет пустое пространство и ошибку з�
   expect(screen.queryByText("Тестовый опрос")).toBeNull();
 });
 it("создаёт черновик по шаблону и открывает адресуемый редактор", async () => {
-  const router = open("/surveys/new?scenario=pulse"); await screen.findByText("Описание pulse");
+  const router = open("/surveys/new?scenario=pulse"); await screen.findByRole("radio", { name: /RU pulse/ });
+  fireEvent.change(screen.getByLabelText(/^Цель/), { target: { value: "Моя конкретная цель" } });
+  fireEvent.click(screen.getByRole("radio", { name: /RU pulse/ }));
+  expect((screen.getByLabelText(/^Цель/) as HTMLTextAreaElement).value).toBe("Моя конкретная цель");
   fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Новый опрос" } });
   fireEvent.click(screen.getByRole("button", { name: "Создать черновик" })); await screen.findByRole("heading", { name: "Редактор опроса" });
   expect(router.state.location.pathname).toBe("/surveys/survey-1/questions");
@@ -97,28 +102,31 @@ it("защищает несохранённый ввод при навигаци
 it("проверяет шкалу, сохраняет ID/ревизию и текстовый вопрос без границ", async () => {
   open("/surveys/survey-1/questions"); await screen.findByRole("heading", { name: "Редактор опроса" });
   expect(screen.getByRole("navigation", { name: "Основная навигация" }).querySelector('[aria-current="page"]')?.textContent).toBe("Состояние команды");
-  const preview = screen.getByRole("complementary", { name: "Предпросмотр" }); fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByText(/Қалайсыз/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Минимум шкалы"), { target: { value: "6" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
-  expect(screen.getByRole("alert").textContent).toContain("минимум должен быть меньше максимума"); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Предпросмотр" }));
+  const preview = screen.getByRole("complementary", { name: "Предпросмотр" }); fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByRole("group", { name: /Қалайсыз/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "К вопросам" }));
+  fireEvent.change(screen.getByLabelText("Минимум шкалы"), { target: { value: "6" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
+  expect(await screen.findByText(/минимум должен быть меньше максимума/)).toBeTruthy(); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(0);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.change(screen.getByLabelText("Тип вопроса"), { target: { value: "text" } }); fireEvent.change(screen.getByLabelText("Текст на русском"), { target: { value: "Новый текст" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" })); await screen.findByText("Изменения сохранены");
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); await screen.findByText("Сохранено", { selector: "strong" });
   const body = JSON.parse(String(calls("/api/surveys/survey-1", "PATCH")[0][1]?.body)); expect(body.expected_revision).toBe(1); expect(body.questions[0]).toMatchObject({ id: "stable_id", type: "text", text_ru: "Новый текст", scale_min: null, scale_max: null });
 });
 it("проверяет RU/KZ и стабильные ID добавленных вопросов", async () => {
   open("/surveys/survey-1/questions"); fireEvent.click(await screen.findByRole("button", { name: "Добавить вопрос" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" })); expect(screen.getByRole("alert").textContent).toContain("обоих языках");
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); expect(await screen.findAllByText("Заполните формулировку на обоих языках.")).toHaveLength(2);
   const field = screen.getByRole("group", { name: "Вопрос 2" }); fireEvent.change(within(field).getByLabelText("Текст на русском"), { target: { value: "Второй вопрос" } }); fireEvent.change(within(field).getByLabelText("Текст на казахском"), { target: { value: "Екінші сұрақ" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" })); await screen.findByText("Изменения сохранены");
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); await screen.findByText("Сохранено", { selector: "strong" });
   const body = JSON.parse(String(calls("/api/surveys/survey-1", "PATCH")[0][1]?.body)); expect(body.questions[1].id).not.toBe(body.questions[0].id);
 });
 it("сохраняет ввод при конфликте и не повторяет изменяющий запрос", async () => {
   patchStatus = 409; open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название") as HTMLInputElement;
-  fireEvent.change(title, { target: { value: "Несохранённый заголовок" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Ваш ввод сохранён на экране"); expect(title.value).toBe("Несохранённый заголовок"); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(1);
+  fireEvent.change(title, { target: { value: "Несохранённый заголовок" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Ваши правки сохранены на экране"); expect(title.value).toBe("Несохранённый заголовок"); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(1);
 });
 it.each([false, true])("после 401 сохраняет ввод только для прежней учётки (смена: %s)", async (other) => {
   patchStatus = 401; const router = open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название") as HTMLInputElement;
-  fireEvent.change(title, { target: { value: "Личный незавершённый ввод" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+  fireEvent.change(title, { target: { value: "Личный незавершённый ввод" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
   const dialog = await screen.findByRole("dialog"); expect(within(dialog).getByRole("heading", { name: "Сессия истекла" })).toBeTruthy();
   if (other) loginUserId = "other-user";
   fireEvent.change(within(dialog).getByLabelText("Пароль"), { target: { value: "secret" } }); fireEvent.click(within(dialog).getByRole("button", { name: "Войти" }));
@@ -142,7 +150,7 @@ it("показывает отсутствующий объект и неизве
 it("блокирует публикацию исторического черновика и отображает его для чтения", async () => {
   detail = { ...survey, scenario: "retention" }; items = [detail]; open("/surveys");
   expect((await screen.findByRole("button", { name: "Опубликовать" }) as HTMLButtonElement).disabled).toBe(true); fireEvent.click(screen.getByRole("link", { name: "Открыть: Тестовый опрос" }));
-  fireEvent.click(await screen.findByRole("link", { name: "Вопросы" })); expect(await screen.findByText(/Исторический сценарий/)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Сохранить изменения" })).toBeNull();
+  fireEvent.click(await screen.findByRole("link", { name: "Вопросы" })); expect(await screen.findByText(/Исторический сценарий/)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Сохранить сейчас" })).toBeNull();
 });
 it("публикует только после подтверждения и закрывает сбор", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true); open("/surveys");
@@ -159,13 +167,14 @@ it("повторяет только GET сети/5xx и не повторяет 
 
 it("удаляет черновик только после подтверждения и передаёт CSRF", async () => {
   vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true); open("/surveys");
-  const remove = await screen.findByRole("button", { name: "Удалить: Тестовый опрос" }); fireEvent.click(remove); expect(calls("/api/surveys/survey-1", "DELETE")).toHaveLength(0);
-  fireEvent.click(remove); expect(await screen.findByText("Опросов пока нет")).toBeTruthy(); expect(calls("/api/surveys/survey-1", "DELETE")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
+  const remove = await screen.findByRole("button", { name: "Удалить: Тестовый опрос" }); fireEvent.click(remove); expect(calls("/api/surveys/survey-1?expected_revision=1", "DELETE")).toHaveLength(0);
+  fireEvent.click(remove); expect(await screen.findByText("Опросов пока нет")).toBeTruthy(); expect(calls("/api/surveys/survey-1?expected_revision=1", "DELETE")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
 });
 it("отображает варианты черновика с переводом без подмены текстом", async () => {
   detail = { ...survey, questions: [{ ...question, type: "single_choice", scale_min: null, scale_max: null, options: [{ id: "a", text_ru: "Инструменты", text_kk: "Құралдар" }, { id: "b", text_ru: "Поддержка", text_kk: "Қолдау" }] }] }; open("/surveys/survey-1/questions");
+  fireEvent.click(await screen.findByRole("button", { name: "Предпросмотр" }));
   const preview = await screen.findByRole("complementary", { name: "Предпросмотр" }); expect(within(preview).getByText("Инструменты")).toBeTruthy(); expect(within(preview).queryByText("Текстовый ответ")).toBeNull();
-  fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByText("Құралдар")).toBeTruthy(); expect(screen.queryByRole("button", { name: "Сохранить изменения" })).toBeNull();
+  fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByText("Құралдар")).toBeTruthy(); expect(screen.getByRole("button", { name: "Сохранить сейчас" })).toBeTruthy();
 });
 
 it("администратор создаёт и отключает HR, пароль после успеха очищается", async () => {
@@ -182,4 +191,13 @@ it("при недоступном буфере обмена оставляет �
   detail = { ...survey, status: "published", public_token: "public-token" }; vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("unavailable")) } });
   open("/surveys/survey-1/collection"); fireEvent.click(await screen.findByRole("button", { name: "Копировать ссылку" }));
   expect((await screen.findByRole("alert")).textContent).toContain("скопируйте вручную"); expect((screen.getByLabelText("Ссылка для демонстрации") as HTMLInputElement).value).toContain("/s/public-token");
+});
+
+it("выход ждёт завершения уже отправленного сохранения", async () => {
+  let release!: () => void; heldPatch = new Promise<void>((resolve) => { release = resolve; }); open("/surveys/survey-1/questions");
+  fireEvent.change(await screen.findByLabelText("Название"), { target: { value: "Сохранение в процессе" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
+  await screen.findByText("Сохраняется…", { selector: "strong" }); fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Дождитесь завершения сохранения"); expect(calls("/api/auth/logout", "POST")).toHaveLength(0);
+  await act(async () => { release(); }); await screen.findByText("Сохранено", { selector: "strong" }); fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+  expect(await screen.findByRole("heading", { name: "Вход для HR" })).toBeTruthy();
 });
