@@ -35,7 +35,7 @@ def main() -> None:
         templates = client.get("/api/surveys/templates")
         expect_status(templates, 200)
         scenarios = {item["scenario"] for item in templates.json()}
-        if scenarios != {"onboarding", "retention", "pulse", "department_processes"}:
+        if scenarios != {"onboarding", "pulse", "exit"}:
             raise RuntimeError("Unexpected scenario templates")
 
         rejected = client.post("/api/surveys", json={"title": "Synthetic survey", "scenario": "pulse"})
@@ -55,7 +55,7 @@ def main() -> None:
             questions[0]["text_ru"] = "Synthetic edited question"
             updated = client.patch(
                 f"/api/surveys/{survey_id}",
-                json={"title": "Synthetic updated survey", "questions": questions},
+                json={"expected_revision": survey["revision"], "title": "Synthetic updated survey", "questions": questions},
                 headers=headers,
             )
             expect_status(updated, 200)

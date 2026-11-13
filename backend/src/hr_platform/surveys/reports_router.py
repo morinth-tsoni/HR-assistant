@@ -12,7 +12,7 @@ from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey, SurveyResponse
 from hr_platform.surveys.report_schemas import ActionsRead, ActionsUpdate, CategoryUpdate, DemoResponseCreate, SurveyReport
 from hr_platform.surveys.reporting import actions_for, build_report
-from hr_platform.surveys.router import get_owned_survey
+from hr_platform.surveys.router import get_company_survey
 from hr_platform.surveys.schemas import QuestionType, SurveyQuestion
 
 
@@ -30,7 +30,7 @@ def read_report(
     context: AuthenticatedContext = Depends(get_authenticated_context),
     database: Session = Depends(get_database_session),
 ) -> SurveyReport:
-    survey = get_owned_survey(survey_id, context.user.id, database)
+    survey = get_company_survey(survey_id, database)
     require_closed(survey)
     # Raw comments are only exposed after BOTH configuration and persistent DB identity checks.
     demo = is_demo_mode()
@@ -47,7 +47,7 @@ def save_actions(
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> ActionsRead:
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     require_closed(survey)
     if survey.actions_revision != payload.expected_revision:
         raise HTTPException(status_code=409, detail="The action plan changed. Reload the report before saving")
@@ -67,7 +67,7 @@ def generate_demo_responses(
 ) -> dict[str, int]:
     require_demo_database(database)
     require_synthetic_collection()
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != "published":
         raise HTTPException(status_code=409, detail="Demo responses require an open published survey")
     if database.scalar(select(SurveyResponse.id).where(SurveyResponse.survey_id == survey.id, SurveyResponse.is_generated_demo.is_(True)).limit(1)):
@@ -100,7 +100,7 @@ def categorize_comment(
     database: Session = Depends(get_database_session),
 ) -> dict[str, str | None]:
     require_demo_database(database)
-    survey = get_owned_survey(survey_id, context.user.id, database)
+    survey = get_company_survey(survey_id, database)
     require_closed(survey)
     response = database.scalar(select(SurveyResponse).where(SurveyResponse.id == response_id, SurveyResponse.survey_id == survey.id).with_for_update())
     question = next((item for item in survey.published_questions if item["id"] == question_id and item["type"] == "text"), None)

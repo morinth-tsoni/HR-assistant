@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Report from "./Report";
 import type { ActionPlan, Auth, SurveyReport } from "./api";
 
-const auth: Auth = { user: { id: "hr", email: "demo@example.test" }, csrf_token: "csrf-test", demo_mode: true };
+const auth: Auth = { user: { id: "hr", email: "demo@example.test", is_admin: false }, csrf_token: "csrf-test", demo_mode: true };
 const base: SurveyReport = {
   survey_id: "survey", title: "Демонстрация", total_responses: 5, status: "ready", minimum_group_size: 5, demo_mode: true,
   questions: [{ question: { id: "scale", type: "scale", text_ru: "Оценка", text_kk: "Баға", required: true, scale_min: 0, scale_max: 2 }, valid_count: 5, missing_count: 0, invalid_count: 0, status: "ready", mean: 0, distribution: [{ value: 0, count: 5, percent: 100 }, { value: 1, count: 0, percent: 0 }, { value: 2, count: 0, percent: 0 }] }],

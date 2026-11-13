@@ -127,7 +127,7 @@ async def test_invalid_action_plans_do_not_replace_saved_plan(context, items) ->
     assert (await client.get(base + "/report")).json()["actions"]["revision"] == 0
 
 
-async def test_lifecycle_and_owner_access_are_enforced_for_reports_and_actions(context) -> None:
+async def test_lifecycle_and_shared_hr_access_are_enforced_for_reports_and_actions(context) -> None:
     client, survey, engine, app = context
     base = f"/api/surveys/{survey['id']}"
     assert (await client.get(base + "/report")).status_code == 409
@@ -142,8 +142,10 @@ async def test_lifecycle_and_owner_access_are_enforced_for_reports_and_actions(c
         assert (await other.get(base + "/report")).status_code == 401
         login = await other.post("/api/auth/login", json={"email": "other@example.test", "password": "synthetic-report-password"})
         other.headers["X-CSRF-Token"] = login.json()["csrf_token"]
-        assert (await other.get(base + "/report")).status_code == 404
-        assert (await other.put(base + "/actions", json={"expected_revision": 0, "items": []})).status_code == 404
+        assert (await other.get(base + "/report")).status_code == 200
+        assert (await other.put(base + "/actions", json={"expected_revision": 0, "items": []}, headers={"X-CSRF-Token": ""})).status_code == 403
+        assert (await other.put(base + "/actions", json={"expected_revision": 0, "items": []})).status_code == 200
+        assert (await client.get(base + "/report")).json()["actions"]["revision"] == 1
 
 
 async def test_demo_generator_and_manual_categories_are_isolated(context, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -184,7 +186,7 @@ async def test_demo_generator_and_manual_categories_are_isolated(context, monkey
     assert (await client.put(category_url, json={"category": "Blocked"})).status_code == 403
 
 
-@pytest.mark.parametrize("scenario", ["onboarding", "retention", "pulse", "department_processes"])
+@pytest.mark.parametrize("scenario", ["onboarding", "pulse"])
 async def test_generator_respects_each_scenario_and_produces_a_complete_report(context, monkeypatch, scenario) -> None:
     client, _, engine, _ = context
     enable_demo(engine, monkeypatch, client)

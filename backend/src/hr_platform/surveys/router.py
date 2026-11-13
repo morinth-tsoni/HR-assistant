@@ -11,6 +11,9 @@ from hr_platform.auth.security import new_token
 from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey
 from hr_platform.surveys.schemas import (
+    CURRENT_SCENARIOS,
+    QuestionType,
+    Scenario,
     SurveyCreate,
     SurveyRead,
     SurveyStatus,
@@ -27,8 +30,8 @@ def serialize_survey(survey: Survey) -> SurveyRead:
     return SurveyRead.model_validate(survey)
 
 
-def get_owned_survey(survey_id: str, owner_id: str, database: Session, *, lock: bool = False) -> Survey:
-    query = select(Survey).where(Survey.id == survey_id, Survey.created_by_id == owner_id)
+def get_company_survey(survey_id: str, database: Session, *, lock: bool = False) -> Survey:
+    query = select(Survey).where(Survey.id == survey_id)
     if lock:
         query = query.with_for_update()
     survey = database.scalar(query)
@@ -41,7 +44,7 @@ def get_owned_survey(survey_id: str, owner_id: str, database: Session, *, lock: 
 def list_survey_templates(
     _: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> list[SurveyTemplateRead]:
-    return list(SURVEY_TEMPLATES.values())
+    return [template for scenario, template in SURVEY_TEMPLATES.items() if scenario in CURRENT_SCENARIOS]
 
 
 @router.post("", response_model=SurveyRead, status_code=status.HTTP_201_CREATED)
@@ -74,7 +77,6 @@ def list_surveys(
 ) -> list[SurveyRead]:
     surveys = database.scalars(
         select(Survey)
-        .where(Survey.created_by_id == context.user.id)
         .order_by(Survey.updated_at.desc(), Survey.id)
     ).all()
     return [serialize_survey(survey) for survey in surveys]
@@ -86,7 +88,7 @@ def read_survey(
     context: AuthenticatedContext = Depends(get_authenticated_context),
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
-    return serialize_survey(get_owned_survey(survey_id, context.user.id, database))
+    return serialize_survey(get_company_survey(survey_id, database))
 
 
 @router.patch("/{survey_id}", response_model=SurveyRead)
@@ -96,11 +98,15 @@ def update_survey(
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only draft surveys can be edited")
 
-    updates = payload.model_dump(exclude_unset=True, mode="json")
+    if survey.scenario not in CURRENT_SCENARIOS:
+        raise HTTPException(status_code=409, detail="Historical scenarios are read-only")
+    if survey.revision != payload.expected_revision:
+        raise HTTPException(status_code=409, detail="Survey has changed; reload before applying changes")
+    updates = payload.model_dump(exclude_unset=True, exclude={"expected_revision"}, mode="json")
     if not updates:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No survey fields to update")
     if "questions" in updates and updates["questions"] is None:
@@ -109,6 +115,7 @@ def update_survey(
         setattr(survey, field, value)
 
     survey.updated_at = datetime.now(UTC)
+    survey.revision += 1
     database.commit()
     database.refresh(survey)
     return serialize_survey(survey)
@@ -120,7 +127,7 @@ def delete_survey(
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> Response:
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only draft surveys can be deleted")
     database.delete(survey)
@@ -135,9 +142,13 @@ def publish_survey(
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
     require_synthetic_collection()
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.DRAFT.value:
         raise HTTPException(status_code=409, detail="Only draft surveys can be published")
+    if survey.scenario not in CURRENT_SCENARIOS:
+        raise HTTPException(status_code=409, detail="Historical scenarios are read-only")
+    if survey.scenario == Scenario.EXIT or any(question["type"] in {QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE} for question in survey.questions):
+        raise HTTPException(status_code=409, detail="This draft requires the upcoming personal invitation/choice collection flow")
     # Validate the stored questionnaire before freezing it.
     SurveyCreate(title=survey.title, scenario=survey.scenario, questions=survey.questions)
     survey.published_questions = deepcopy(survey.questions)
@@ -156,7 +167,7 @@ def close_survey(
     context: AuthenticatedContext = Depends(require_csrf),
     database: Session = Depends(get_database_session),
 ) -> SurveyRead:
-    survey = get_owned_survey(survey_id, context.user.id, database, lock=True)
+    survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != SurveyStatus.PUBLISHED.value:
         raise HTTPException(status_code=409, detail="Only published surveys can be closed")
     survey.status = SurveyStatus.CLOSED.value

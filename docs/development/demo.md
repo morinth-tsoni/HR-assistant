@@ -1,8 +1,10 @@
 # Демонстрация на изолированных данных
 
-Инструкция относится к реализованной технической demo этапов 1–5. Целевая версия с тремя направлениями и внешним ИИ пока описана в [продуктовой основе](../product/product-definition.md); её функции не появляются от выполнения приведённых ниже команд.
+Инструкция относится к реализованной технической demo этапов 1–5. Целевая версия с тремя направлениями и внешним ИИ пока описана в [продуктовой основе](../product/product-definition.md); её функции не появляются от выполнения приведённых ниже команд. После этапа 1 доступ HR общий, есть администраторы и API случаев; персональный сбор и новый UI ещё не реализованы. Границы — в [контракте](../architecture/stage-1-contract.md).
 
 **Статус:** реализовано в этапе 4, 2026-11-12. Только вымышленные данные; допуск реального пилота отсутствует.
+
+При обновлении применяется миграция `0005_product_foundation`. Сначала сохраните бэкап по [инструкции поставки](delivery.md). Существующие HR не становятся администраторами автоматически: после обновления оператор явно выполняет в demo-контейнере `python -m hr_platform.auth.cli grant-admin --email <адрес-активного-HR>`. Все HR видят общие опросы, отчёты и действия. Новые retention/department_processes не создаются, исторические сохраняются; exit пока доступен как черновик. Приведённый ниже рабочий показ сбора используйте для onboarding/pulse.
 
 ## Запуск в PowerShell
 
@@ -15,7 +17,7 @@ docker compose --env-file .env.example -f compose.demo.yaml -p hr-demo up --buil
 В другом терминале создайте учётку HR в demo-базе:
 
 ```powershell
-docker compose --env-file .env.example -f compose.demo.yaml -p hr-demo exec api python -m hr_platform.auth.cli create-hr --email demo@example.test
+docker compose --env-file .env.example -f compose.demo.yaml -p hr-demo exec api python -m hr_platform.auth.cli create-hr --admin --email demo@example.test
 ```
 
 Команда дважды запросит пароль длиной от 12 символов. Web: `http://localhost:5174`; API: `http://localhost:8001`. Эти порты привязаны к loopback. Для других портов задайте `DEMO_WEB_PORT` и `DEMO_API_PORT` в окружении PowerShell перед обеими Compose-командами.

@@ -1,6 +1,6 @@
 # Backend
 
-The API is a FastAPI application under `src/hr_platform`. Database connections are created from `DATABASE_URL`; credentials are supplied by the local Compose configuration, never stored in source files. Alembic migration `0002_hr_access_and_surveys` adds HR users, revocable sessions and draft surveys; `0003_public_collection` adds publication snapshots and synthetic responses; `0004_reports_and_demo` adds action plans, comment categories and a persistent database-mode marker. Run all migrations before starting the API.
+The API is a FastAPI application under `src/hr_platform`. Database connections are created from `DATABASE_URL`; credentials are supplied by the local Compose configuration, never stored in source files. Alembic migration `0002_hr_access_and_surveys` adds HR users, revocable sessions and draft surveys; `0003_public_collection` adds publication snapshots and synthetic responses; `0004_reports_and_demo` adds action plans, comment categories and a persistent database-mode marker. `0005_product_foundation` adds shared HR access, explicit administrators, draft revisions, cases and invitation/response constraints. Run all migrations before starting the API.
 
 ## Local checks
 
@@ -32,7 +32,7 @@ $env:PYTHONPATH = (Resolve-Path .\backend\src).Path
 After the migration succeeds, create an HR account in the same terminal:
 
 ```powershell
-& .\backend\.venv\Scripts\python.exe -m hr_platform.auth.cli create-hr --email hr@example.com
+& .\backend\.venv\Scripts\python.exe -m hr_platform.auth.cli create-hr --admin --email hr@example.com
 ```
 
 The command prompts for a password twice rather than accepting it as an argument; use at least 12 characters. Then start the API:
@@ -43,11 +43,21 @@ The command prompts for a password twice rather than accepting it as an argument
 
 In another terminal, run `npm --prefix web ci` and `npm --prefix web run dev` from the repository root. Open `http://localhost:5173`; Vite proxies `/api` to the backend. For the full Compose workflow, including account creation inside the API container, see the [root README](../README.md#локальный-запуск).
 
+## Product foundation (stage 1)
+
+See the [contract](../docs/architecture/stage-1-contract.md) and [verification record](../docs/development/stage-1-verification.md). All authenticated active HR share company surveys, reports, actions and cases. `created_by_id` remains authorship metadata. Historical retention/department-process surveys remain readable with their original semantics; their drafts cannot be edited or published. New surveys accept onboarding/pulse/exit; exit and choice questions remain draft-only until their collection flow is implemented.
+
+`PATCH /api/surveys/{id}` requires `expected_revision` (initially 1); a successful update increments `revision`, a stale update returns 409 without overwriting saved data. Revision checks on publication/deletion and autosave UI are deferred to stages 3–4.
+
+Only explicitly assigned admins can GET/POST `/api/admin/hr-users` and PATCH `/{id}` (`is_active`, `is_admin`). Deactivation revokes all sessions; reactivation does not restore them. The last active admin is retained. Existing accounts remain non-admin after migration. Bootstrap an existing active account with `python -m hr_platform.auth.cli grant-admin --email hr@example.com`; the CLI is an operator command, not a public registration endpoint. Account removal is not exposed, and the author FK is RESTRICT. No editable company-settings endpoint is currently exposed.
+
+Cases use GET/POST `/api/cases`, GET/PATCH `/{id}` and idempotent PUT `/{id}/surveys/{survey_id}` to attach a case to a matching named draft. Create requires case_type, fictional person_name, event_date and `synthetic_acknowledged: true`; optional department/context/responsible_hr_id are documented in OpenAPI. PATCH requires acknowledgement plus expected_revision. Writes require synthetic collection enabled. Case reads include invitation history without tokens. Issuance, token rotation and personal submissions are not implemented yet.
+
 ## Synthetic collection and integration checks
 
 `SURVEY_COLLECTION_MODE` accepts only `disabled` (the default) or `synthetic`. Disabled mode blocks publication and public reads/submissions with HTTP 503; HR can still close an open survey. Synthetic mode requires explicit `synthetic_acknowledged: true` in each response. This acknowledgement is a demonstration safeguard, not automatic detection of real data; use a dedicated disposable instance and database. There is no real-data mode or approval for a pilot.
 
-Publication freezes the question list. Published and closed surveys cannot be edited or deleted through the draft API; closing revokes collection for that link. Public reads expose only title, objective and published questions, never internal company context. Submissions use the selected language and question IDs, with strict scale bounds and a 4000-character text limit; unknown question IDs and extra fields are rejected. Responses store only survey ID, answers, language, generated response ID and submission time; no respondent account, IP or user-agent is stored by the application model. Infrastructure logs still require separate review. Shared links permit repeated submissions; there is no respondent tracking or exactly-once guarantee.
+Publication freezes the question list. Published and closed surveys cannot be edited or deleted through the draft API; closing revokes collection for that link. Public reads expose only title, objective and published questions, never internal company context. Submissions use the selected language and question IDs, with strict scale bounds and a 4000-character text limit; unknown question IDs and extra fields are rejected. Current shared-link responses retain a null `invitation_id`; the schema reserves a unique invitation reference for the future personal flow. They store survey ID, answers, language, generated response ID, submission time and demo metadata; no respondent account, IP or user-agent is stored by the application model. Infrastructure logs still require separate review. Shared links permit repeated submissions; there is no respondent tracking or exactly-once guarantee.
 
 To run the HTTP integration checks, create a synthetic HR account in a disposable local instance with migrations applied and synthetic collection enabled. Set `HR_INTEGRATION_ORIGIN` to its web origin and `HR_INTEGRATION_EMAIL` / `HR_INTEGRATION_PASSWORD` to that test account in the environment. From the repository root:
 
@@ -58,11 +68,11 @@ To run the HTTP integration checks, create a synthetic HR account in a disposabl
 & .\backend\.venv\Scripts\python.exe backend\tests\integration_reporting_flow.py
 ```
 
-The first check exercises draft CRUD and session revocation. The second exercises publication, validation, submission and closure through the web proxy. Its published/closed survey remains in the disposable database for inspection. The third checks the four scenarios, empty/small reports, arithmetic, action-plan revisions and manual categorization. The scripts accept only localhost origins and must never run against a customer database.
+The first check exercises draft CRUD and session revocation. The second exercises publication, validation, submission and closure through the web proxy. Its published/closed survey remains in the disposable database for inspection. The third checks the currently publishable onboarding/pulse directions, empty/small reports, arithmetic, action-plan revisions and manual categorization. The scripts accept only localhost origins and must never run against a customer database.
 
 ## Reports and demo isolation
 
-Closed surveys expose `GET /api/surveys/{id}/report` and `PUT /api/surveys/{id}/actions` to their owner; writes require CSRF. Reports revalidate each answer, use per-question denominators and hide means/distributions below five valid values. This is a demonstration display threshold, not an approved pilot policy. Plans are replaced atomically with an expected revision, preventing stale writes.
+Closed surveys expose `GET /api/surveys/{id}/report` and `PUT /api/surveys/{id}/actions` to every active HR in the company; writes require CSRF. Reports revalidate each answer, use per-question denominators and hide means/distributions below five valid values. This is a demonstration display threshold, not an approved pilot policy. Plans are replaced atomically with an expected revision, preventing stale writes.
 
 `APP_DATA_MODE=standard` uses `DATABASE_URL`; `demo` requires a distinct `DEMO_DATABASE_URL` and a matching persistent `instance_settings` marker. Startup and database sessions check the marker. CLI account creation and Alembic use the same active database selection. Initial demo provisioning rejects nonempty databases. In demo mode only, the generator and raw comments/manual categories are enabled; standard reports omit raw text and themes. The demo cookie is `hr_demo_session`, so it does not overwrite `hr_session` on the same host.
 

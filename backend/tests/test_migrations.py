@@ -7,6 +7,16 @@ from alembic.migration import MigrationContext
 from sqlalchemy import text
 
 from hr_platform.database import Base, create_database_engine
+from foundation_checks import verify_populated_migration
+
+
+def test_product_foundation_migration_preserves_populated_history() -> None:
+    backend_dir = Path(__file__).resolve().parents[1]
+    engine = create_database_engine("sqlite+pysqlite:///:memory:")
+    try:
+        verify_populated_migration(engine, Config(str(backend_dir / "alembic.ini")))
+    finally:
+        engine.dispose()
 
 
 def test_migrations_match_the_model_metadata() -> None:

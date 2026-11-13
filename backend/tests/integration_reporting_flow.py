@@ -22,7 +22,7 @@ def main() -> None:
         if not login.json()["demo_mode"]:
             raise RuntimeError("The integration check requires isolated demo storage")
         client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
-        for scenario, count in (("onboarding", 12), ("retention", 12), ("pulse", 12), ("department_processes", 12), ("pulse", 0), ("pulse", 2)):
+        for scenario, count in (("onboarding", 12), ("pulse", 12), ("pulse", 0), ("pulse", 2)):
             created = client.post("/api/surveys", json={"title": f"Demo report: {scenario}, {count} responses", "scenario": scenario})
             expect_status(created, 201)
             base = f"/api/surveys/{created.json()['id']}"
@@ -55,7 +55,7 @@ def main() -> None:
                 expect_status(client.put(category, json={"category": "Ручная demo-тема"}), 200)
                 assert client.get(base + "/report").json()["themes"] == [{"category": "Ручная demo-тема", "comment_count": 1}]
         expect_status(client.post("/api/auth/logout"), 200)
-    print("PostgreSQL demo reporting flow passed for four scenarios, empty and small samples.")
+    print("PostgreSQL demo reporting flow passed for the current scale/text demo directions, empty and small samples.")
 
 
 if __name__ == "__main__":

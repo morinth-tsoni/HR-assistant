@@ -5,10 +5,10 @@ import App from "./App";
 import type { Question, Survey, Template } from "./api";
 
 const question: Question = { id: "stable_id", type: "scale", text_ru: "Как дела?", text_kk: "Қалайсыз?", required: true, scale_min: 1, scale_max: 5 };
-const survey: Survey = { id: "survey-1", title: "Тестовый опрос", scenario: "onboarding", objective: null, company_context: null, status: "draft", questions: [question], created_at: "2026-01-01", updated_at: "2026-01-01", public_token: null, published_at: null, closed_at: null };
-const scenarios = ["onboarding", "retention", "pulse", "department_processes"] as const;
+const survey: Survey = { id: "survey-1", revision: 1, created_by_id: "user-1", title: "Тестовый опрос", scenario: "onboarding", objective: null, company_context: null, status: "draft", questions: [question], created_at: "2026-01-01", updated_at: "2026-01-01", public_token: null, published_at: null, closed_at: null };
+const scenarios = ["onboarding", "pulse", "exit"] as const;
 const templates: Template[] = scenarios.map((scenario) => ({ scenario, title_ru: `RU ${scenario}`, title_kk: `KZ ${scenario}`, description_ru: `Описание ${scenario}`, description_kk: `Сипаттама ${scenario}`, translations_need_review: true, questions: [question] }));
-const auth = { user: { id: "user-1", email: "hr@example.com" }, csrf_token: "csrf-value" };
+const auth = { user: { id: "user-1", email: "hr@example.com", is_admin: false }, csrf_token: "csrf-value" };
 
 function response(data: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => data } as Response;
@@ -18,6 +18,8 @@ let loggedIn: boolean;
 let items: Survey[];
 let failTemplates: boolean;
 let failPatch: boolean;
+let patchStatus: number;
+let loadedSurvey: Survey;
 let loginUserId: string;
 let demoMode: boolean;
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -29,8 +31,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/surveys/templates") return failTemplates ? response({ detail: "Ошибка шаблонов" }, 500) : response(templates);
   if (path === "/api/surveys" && method === "GET") return loggedIn ? response(items) : response({ detail: "Authentication required" }, 401);
   if (path === "/api/surveys" && method === "POST") return response(survey, 201);
-  if (path === "/api/surveys/survey-1" && method === "GET") return response(survey);
-  if (path === "/api/surveys/survey-1" && method === "PATCH") return !loggedIn ? response({ detail: "Authentication required" }, 401) : failPatch ? response({ detail: "Ошибка сохранения" }, 500) : response({ ...survey, ...JSON.parse(String(init?.body)) });
+  if (path === "/api/surveys/survey-1" && method === "GET") return response(loadedSurvey);
+  if (path === "/api/surveys/survey-1" && method === "PATCH") return !loggedIn ? response({ detail: "Authentication required" }, 401) : failPatch ? response({ detail: "Ошибка сохранения" }, patchStatus) : response({ ...survey, ...JSON.parse(String(init?.body)) });
   if (path === "/api/surveys/survey-1" && method === "DELETE") return response(null, 204);
   if (path === "/api/surveys/survey-1/publish") return response({ ...survey, status: "published", public_token: "public-test-token", published_at: "2026-11-12" });
   if (path === "/api/surveys/survey-1/close") return response({ ...survey, status: "closed", public_token: "public-test-token", closed_at: "2026-11-12" });
@@ -44,7 +46,7 @@ function calls(path: string, method: string) {
 }
 
 beforeEach(() => {
-  loggedIn = true; items = [survey]; failTemplates = false; failPatch = false;
+  loggedIn = true; items = [survey]; loadedSurvey = survey; failTemplates = false; failPatch = false; patchStatus = 500;
   loginUserId = "user-1";
   demoMode = false;
   fetchMock.mockClear(); vi.stubGlobal("fetch", fetchMock);
@@ -79,7 +81,7 @@ describe("App", () => {
     const createButton = await screen.findByRole("button", { name: "Создать опрос" });
     await waitFor(() => expect((createButton as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(createButton);
-    expect(screen.getAllByRole("option")).toHaveLength(5);
+    expect(screen.getAllByRole("option")).toHaveLength(4);
     fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Тестовый опрос" } });
     fireEvent.change(screen.getByLabelText("Сценарий"), { target: { value: "onboarding" } });
     expect(screen.getByText("Описание onboarding")).toBeTruthy();
@@ -114,6 +116,7 @@ describe("App", () => {
     const init = calls("/api/surveys/survey-1", "PATCH")[0][1];
     const body = JSON.parse(String(init?.body));
     expect(init?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
+    expect(body.expected_revision).toBe(1);
     expect(body.questions[0]).toMatchObject({ id: "stable_id", type: "text", text_ru: "Новый текст", scale_min: null, scale_max: null });
     expect(body.questions[1].id).not.toBe(body.questions[0].id);
   });
@@ -254,4 +257,41 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Опросы" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Добавить 12 демо-ответов" })).toBeNull();
   });
+});
+
+
+it("при конфликте ревизии сохраняет ввод и не отправляет повторное сохранение автоматически", async () => {
+  failPatch = true; patchStatus = 409;
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Редактировать: Тестовый опрос" }));
+  const title = await screen.findByLabelText("Название") as HTMLInputElement;
+  fireEvent.change(title, { target: { value: "Моя несохранённая версия" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Ваш ввод сохранён на экране");
+  expect(title.value).toBe("Моя несохранённая версия");
+  expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(1);
+  expect(JSON.parse(String(calls("/api/surveys/survey-1", "PATCH")[0][1]?.body)).expected_revision).toBe(1);
+});
+
+it("показывает исторический черновик для просмотра и блокирует публикацию", async () => {
+  loadedSurvey = { ...survey, scenario: "retention" }; items = [loadedSurvey];
+  render(<App />);
+  expect((await screen.findByRole("button", { name: "Опубликовать" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Просмотр: Тестовый опрос" }));
+  expect(await screen.findByText(/Исторический сценарий/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Сохранить изменения" })).toBeNull();
+  expect((screen.getByLabelText("Название").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
+});
+
+it("показывает варианты нового черновика без подмены текстовым ответом", async () => {
+  loadedSurvey = { ...survey, questions: [{ ...question, type: "single_choice", scale_min: null, scale_max: null, options: [{ id: "tools", text_ru: "Инструменты", text_kk: "Құралдар" }, { id: "support", text_ru: "Поддержка", text_kk: "Қолдау" }] }] }; items = [loadedSurvey];
+  render(<App />);
+  expect((await screen.findByRole("button", { name: "Опубликовать" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Просмотр: Тестовый опрос" }));
+  const preview = await screen.findByRole("complementary", { name: "Предпросмотр" });
+  expect(within(preview).getByText("Инструменты")).toBeTruthy();
+  expect(within(preview).queryByText("Текстовый ответ")).toBeNull();
+  fireEvent.click(within(preview).getByRole("button", { name: "KZ" }));
+  expect(within(preview).getByText("Құралдар")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Сохранить изменения" })).toBeNull();
 });

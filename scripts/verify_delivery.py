@@ -56,7 +56,7 @@ def wait_ready(origin: str) -> None:
 
 
 def database_fingerprint(container: str, database: str | None = None) -> dict:
-    names = ["hr_users", "surveys", "survey_responses", "instance_settings"]
+    names = ["hr_users", "surveys", "survey_responses", "survey_cases", "survey_invitations", "instance_settings"]
     # Deterministic fingerprints retain no HR text in artifacts or logs.
     return {name: sql(container, f"SELECT md5(COALESCE(string_agg(row_to_json(t)::text, '' ORDER BY t.id), '')) FROM {name} t", database) for name in names}
 
@@ -83,6 +83,7 @@ def main() -> None:
     standard = ["docker", "compose", "--env-file", ".env.example", "-f", "compose.yaml", "-p", standard_project]
     demo = ["docker", "compose", "--env-file", ".env.example", "-f", "compose.demo.yaml", "-p", demo_project]
     success = False
+    started = []
     try:
         print("[1/6] Backend/frontend checks", flush=True)
         run([sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml", "backend/tests"], env=env)
@@ -92,6 +93,7 @@ def main() -> None:
         print("[2/6] Clean standard and demo Docker projects", flush=True)
         for compose in (standard, demo):
             run(compose + ["build"] + (["--no-cache"] if args.build_no_cache else []), env=env, capture=True)
+            started.append(compose)
             run(compose + ["up", "-d", "--wait", "--wait-timeout", "90"], env=env, capture=True)
         origin = f"http://localhost:{demo_web}"
         wait_ready(f"http://localhost:{web_port}")
@@ -103,12 +105,24 @@ def main() -> None:
         normal_before = database_fingerprint(standard_db)
         api_id = run(demo + ["ps", "-q", "api"], env=env, capture=True)
 
+        # Migrate populated old history and test real PostgreSQL locks/constraints
+        # in a third, newly created DB inside this disposable project's container.
+        foundation_database = "foundation_" + uuid.uuid4().hex
+        sql(demo_db, f'CREATE DATABASE "{foundation_database}"', "postgres")
+        foundation_script = (ROOT / "backend/tests/foundation_checks.py").read_text(encoding="utf-8") + "\nrun_disposable_postgres_checks()\n"
+        checked = subprocess.run(["docker", "exec", "-i", "-e", "HR_FOUNDATION_DISPOSABLE=1", "-e", "HR_FOUNDATION_DATABASE=" + foundation_database, api_id, "python", "-"], input=foundation_script, text=True, encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if checked.returncode:
+            print(checked.stderr[-6000:], file=sys.stderr)
+            raise RuntimeError("PostgreSQL foundation verification failed")
+        print(checked.stdout.strip(), flush=True)
+
         print("[3/6] Provision disposable HR account and run real Playwright flow", flush=True)
         env.update(HR_DELIVERY_PASSWORD=secrets.token_urlsafe(20), HR_E2E_ORIGIN=origin, HR_E2E_EMAIL="delivery@example.test", HR_E2E_DISPOSABLE="1")
         env["HR_E2E_PASSWORD"] = env["HR_DELIVERY_PASSWORD"]
-        seed = "import os; from hr_platform.auth import cli; cli.getpass=lambda _:os.environ['HR_DELIVERY_PASSWORD']; cli.create_hr_account('delivery@example.test')"
+        seed = "import os; from hr_platform.auth import cli; cli.getpass=lambda _:os.environ['HR_DELIVERY_PASSWORD']; cli.create_hr_account('delivery@example.test', is_admin=True)"
         run(["docker", "exec", "-e", "HR_DELIVERY_PASSWORD", api_id, "python", "-c", seed], env=env, capture=True)
         run([npm, "--prefix", "web", "run", "test:e2e"], env=env)
+        run([sys.executable, "backend/tests/integration_foundation_flow.py"], env=env)
 
         print("[4/6] Binary PostgreSQL backup, checksum and restore to a NEW database", flush=True)
         archive = ARTIFACTS / f"delivery-{suffix}.dump"
@@ -130,6 +144,9 @@ def main() -> None:
         restore_url = "postgresql+psycopg://hr_demo:local-demo-only@db:5432/" + restored_name
         verify_report = "from sqlalchemy import select; from sqlalchemy.orm import Session; from hr_platform.database import get_database_engine,validate_database_mode; from hr_platform.surveys.models import Survey,SurveyResponse; from hr_platform.surveys.reporting import build_report; s=Session(get_database_engine()); validate_database_mode(s); survey=s.scalar(select(Survey).where(Survey.status=='closed')); rows=list(s.scalars(select(SurveyResponse).where(SurveyResponse.survey_id==survey.id))); report=build_report(survey,rows,demo_mode=True); assert report.total_responses==13 and len(report.actions.items)==1; s.close(); print('Restored report and action plan verified')"
         run(["docker", "exec", "-e", "DEMO_DATABASE_URL=" + restore_url, api_id, "python", "-c", verify_report], env=env, capture=True)
+        assert sql(demo_db, "SELECT count(*) FROM survey_cases", restored_name) == "1"
+        assert sql(demo_db, "SELECT count(*) FROM survey_invitations", restored_name) == "2"
+        assert sql(demo_db, "SELECT count(*) FROM survey_cases c JOIN hr_users h ON h.id=c.created_by_id WHERE NOT h.is_active", restored_name) == "1"
         assert database_fingerprint(demo_db) == before
         assert database_fingerprint(standard_db) == normal_before
         run(["docker", "exec", api_id, "alembic", "check"], env=env, capture=True)
@@ -138,18 +155,18 @@ def main() -> None:
         for container in (api_id, run(demo + ["ps", "-q", "web"], env=env, capture=True)):
             assert run(["docker", "exec", container, "id", "-u"], capture=True) != "0"
         success = True
-        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "static build", "fresh Docker volumes", "standard/demo readiness", "Playwright employee and HR flow", "binary backup integrity", "restore without overwrite", "restored report/actions", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
+        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "static build", "fresh Docker volumes", "standard/demo readiness", "populated 0004 migration and downgrade", "PostgreSQL FKs and uniqueness", "concurrent revisions and last administrator", "shared HR workspace and case history", "Playwright employee and HR flow", "binary backup integrity", "restore without overwrite", "restored report/actions/cases/invitations", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
         (ARTIFACTS / "delivery-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         if not success:
-            for compose in (standard, demo):
+            for compose in started:
                 try:
                     logs = run(compose + ["logs", "--no-color", "--tail", "30", "api", "web"], env=env, capture=True)
                     print(logs[-6000:], file=sys.stderr)
                 except RuntimeError:
                     pass
         print("[6/6] Remove only the two disposable verification projects and their volumes", flush=True)
-        for compose in (demo, standard):
+        for compose in reversed(started):
             try:
                 run(compose + ["down", "--volumes", "--remove-orphans"], env=env, capture=True)
             except RuntimeError:

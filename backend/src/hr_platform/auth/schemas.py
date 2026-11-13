@@ -17,6 +17,7 @@ class HRUserRead(BaseModel):
 
     id: str
     email: str
+    is_admin: bool
 
 
 class AuthResponse(BaseModel):

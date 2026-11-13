@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hr_platform.database import Base
@@ -13,7 +13,7 @@ class Survey(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     created_by_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("hr_users.id", ondelete="CASCADE"), nullable=False, index=True
+        String(36), ForeignKey("hr_users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     scenario: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
@@ -21,6 +21,7 @@ class Survey(Base):
     company_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)
     questions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     public_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -36,8 +37,13 @@ class Survey(Base):
 
 class SurveyResponse(Base):
     __tablename__ = "survey_responses"
+    __table_args__ = (
+        UniqueConstraint("invitation_id", name="uq_response_invitation"),
+        ForeignKeyConstraint(["invitation_id", "survey_id"], ["survey_invitations.id", "survey_invitations.survey_id"], name="fk_response_invitation_survey", ondelete="RESTRICT"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    invitation_id: Mapped[str | None] = mapped_column(String(36))
     survey_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("surveys.id", ondelete="CASCADE"), nullable=False, index=True
     )

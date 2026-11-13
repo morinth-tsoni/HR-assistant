@@ -1,8 +1,9 @@
-export type Scenario = "onboarding" | "retention" | "pulse" | "department_processes";
+export type Scenario = "onboarding" | "retention" | "pulse" | "department_processes" | "exit";
 
 export type Question = {
   id: string;
-  type: "scale" | "text";
+  type: "scale" | "text" | "single_choice" | "multiple_choice";
+  options?: { id: string; text_ru: string; text_kk: string }[];
   text_ru: string;
   text_kk: string;
   required: boolean;
@@ -22,6 +23,8 @@ export type Template = {
 
 export type Survey = {
   id: string;
+  revision: number;
+  created_by_id: string;
   title: string;
   scenario: Scenario;
   objective: string | null;
@@ -42,7 +45,7 @@ export type PublicSurvey = {
   collection_mode: "synthetic";
 };
 
-export type Auth = { user: { id: string; email: string }; csrf_token: string; demo_mode?: boolean };
+export type Auth = { user: { id: string; email: string; is_admin: boolean }; csrf_token: string; demo_mode?: boolean };
 
 export type ActionItem = { id: string; description: string; owner: string | null; due_date: string | null; completed: boolean };
 export type ActionPlan = { items: ActionItem[]; revision: number; updated_at: string | null };

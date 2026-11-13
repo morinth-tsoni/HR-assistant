@@ -10,17 +10,31 @@ class Scenario(str, Enum):
     RETENTION = "retention"
     PULSE = "pulse"
     DEPARTMENT_PROCESSES = "department_processes"
+    EXIT = "exit"
+
+
+CURRENT_SCENARIOS = {Scenario.ONBOARDING, Scenario.PULSE, Scenario.EXIT}
 
 
 class QuestionType(str, Enum):
     SCALE = "scale"
     TEXT = "text"
+    SINGLE_CHOICE = "single_choice"
+    MULTIPLE_CHOICE = "multiple_choice"
 
 
 class SurveyStatus(str, Enum):
     DRAFT = "draft"
     PUBLISHED = "published"
     CLOSED = "closed"
+
+
+class QuestionOption(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    text_ru: str = Field(min_length=1, max_length=500)
+    text_kk: str = Field(min_length=1, max_length=500)
 
 
 class SurveyQuestion(BaseModel):
@@ -31,6 +45,7 @@ class SurveyQuestion(BaseModel):
     required: bool = True
     scale_min: int | None = Field(default=None, ge=0, le=10)
     scale_max: int | None = Field(default=None, ge=1, le=10)
+    options: list[QuestionOption] = Field(default_factory=list, max_length=20)
 
     @field_validator("text_ru", "text_kk")
     @classmethod
@@ -46,7 +61,12 @@ class SurveyQuestion(BaseModel):
             if self.scale_min is None or self.scale_max is None or self.scale_max <= self.scale_min:
                 raise ValueError("Scale questions require a valid minimum and maximum")
         elif self.scale_min is not None or self.scale_max is not None:
-            raise ValueError("Text questions cannot define scale bounds")
+            raise ValueError("Only scale questions can define scale bounds")
+        if self.type in {QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE}:
+            if len(self.options) < 2 or len({option.id for option in self.options}) != len(self.options):
+                raise ValueError("Choice questions require 2–20 options with unique IDs")
+        elif self.options:
+            raise ValueError("Only choice questions can define options")
         return self
 
 
@@ -56,6 +76,13 @@ class SurveyCreate(BaseModel):
     objective: str | None = Field(default=None, max_length=2000)
     company_context: str | None = Field(default=None, max_length=2000)
     questions: list[SurveyQuestion] | None = Field(default=None, min_length=1, max_length=40)
+
+    @field_validator("scenario")
+    @classmethod
+    def current_scenario(cls, value: Scenario) -> Scenario:
+        if value not in CURRENT_SCENARIOS:
+            raise ValueError("Historical scenarios are read-only")
+        return value
 
     @field_validator("title")
     @classmethod
@@ -73,6 +100,9 @@ class SurveyCreate(BaseModel):
 
 
 class SurveyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: int = Field(ge=1, strict=True)
     title: str | None = Field(default=None, min_length=3, max_length=120)
     objective: str | None = Field(default=None, max_length=2000)
     company_context: str | None = Field(default=None, max_length=2000)
@@ -96,6 +126,8 @@ class SurveyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    created_by_id: str
+    revision: int
     title: str
     scenario: Scenario
     objective: str | None

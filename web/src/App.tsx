@@ -6,6 +6,18 @@ import type { Auth, Question, Scenario, Survey, Template } from "./api";
 import PublicSurvey from "./PublicSurvey";
 import Report from "./Report";
 
+function historical(survey: Survey) {
+  return survey.scenario === "retention" || survey.scenario === "department_processes";
+}
+
+function choiceDraft(survey: Survey) {
+  return survey.questions.some((q) => q.type === "single_choice" || q.type === "multiple_choice");
+}
+
+function editable(survey: Survey) {
+  return survey.status === "draft" && !historical(survey) && !choiceDraft(survey);
+}
+
 function Notice({ demo = false }: { demo?: boolean }) {
   return <aside className="notice">{demo && <><strong>Демонстрационные данные · отдельная база</strong><br /></>}Для демонстрации используйте только синтетические данные. Казахские формулировки требуют проверки носителем языка.</aside>;
 }
@@ -136,10 +148,14 @@ function HRApp() {
     if (!auth) return;
     setBusy(true); setError("");
     try {
-      const result = await request<Survey>(`/surveys/${encodeURIComponent(survey.id)}`, { method: "PATCH", csrf: auth.csrf_token, body: { title: survey.title.trim(), objective: survey.objective, company_context: survey.company_context, questions: survey.questions } });
+      const result = await request<Survey>(`/surveys/${encodeURIComponent(survey.id)}`, { method: "PATCH", csrf: auth.csrf_token, body: { expected_revision: survey.revision, title: survey.title.trim(), objective: survey.objective, company_context: survey.company_context, questions: survey.questions } });
       setEditing(result); setSurveys((items) => items.map((item) => item.id === result.id ? result : item));
       setView("list");
-    } catch (err) { setEditing(survey); handleFailure(err); } finally { setBusy(false); }
+    } catch (err) {
+      setEditing(survey);
+      if (err instanceof ApiError && err.status === 409) setError("Опрос изменился или больше недоступен для редактирования. Ваш ввод сохранён на экране. Сверьте актуальную версию перед повторным сохранением.");
+      else handleFailure(err);
+    } finally { setBusy(false); }
   }
 
   async function changeStatus(survey: Survey, action: "publish" | "close") {
@@ -198,7 +214,7 @@ function HRApp() {
             <div><span className="badge">{{ draft: "Черновик", published: "Сбор открыт", closed: "Сбор закрыт" }[survey.status]}</span><h3>{survey.title}</h3><p>{templates.find((item) => item.scenario === survey.scenario)?.title_ru ?? survey.scenario} · {survey.questions.length} вопросов</p>
               {survey.status === "published" && survey.public_token && <div className="share-link"><label>Ссылка для демонстрации<input readOnly value={`${window.location.origin}/s/${survey.public_token}`} onFocus={(event) => event.target.select()} /></label><div className="actions"><button type="button" className="secondary" onClick={() => copyLink(survey.public_token!)}>Копировать ссылку</button><a href={`/s/${survey.public_token}`} target="_blank" rel="noreferrer">Открыть форму</a></div></div>}
             </div>
-            <div className="actions"><button type="button" className="secondary" aria-label={`${survey.status === "draft" ? "Редактировать" : "Просмотр"}: ${survey.title}`} onClick={() => openSurvey(survey.id)} disabled={busy}>{survey.status === "draft" ? "Редактировать" : "Просмотр"}</button>{survey.status === "draft" && <><button type="button" onClick={() => changeStatus(survey, "publish")} disabled={busy}>Опубликовать</button><button type="button" className="danger" aria-label={`Удалить: ${survey.title}`} onClick={() => removeSurvey(survey)} disabled={busy}>Удалить</button></>}{survey.status === "published" && <>{auth.demo_mode && <button type="button" className="secondary" disabled={busy || generated.includes(survey.id)} onClick={() => generateResponses(survey)}>Добавить 12 демо-ответов</button>}<button type="button" className="danger" onClick={() => changeStatus(survey, "close")} disabled={busy}>Закрыть сбор</button></>}{survey.status === "closed" && <button type="button" disabled={busy} aria-label={`Отчёт: ${survey.title}`} onClick={() => { setError(""); setMessage(""); setReportId(survey.id); setView("report"); }}>Открыть отчёт</button>}</div>
+            <div className="actions"><button type="button" className="secondary" aria-label={`${editable(survey) ? "Редактировать" : "Просмотр"}: ${survey.title}`} onClick={() => openSurvey(survey.id)} disabled={busy}>{editable(survey) ? "Редактировать" : "Просмотр"}</button>{survey.status === "draft" && <><button type="button" onClick={() => changeStatus(survey, "publish")} disabled={busy || historical(survey) || choiceDraft(survey) || survey.scenario === "exit"}>Опубликовать</button><button type="button" className="danger" aria-label={`Удалить: ${survey.title}`} onClick={() => removeSurvey(survey)} disabled={busy}>Удалить</button></>}{survey.status === "published" && <>{auth.demo_mode && <button type="button" className="secondary" disabled={busy || generated.includes(survey.id)} onClick={() => generateResponses(survey)}>Добавить 12 демо-ответов</button>}<button type="button" className="danger" onClick={() => changeStatus(survey, "close")} disabled={busy}>Закрыть сбор</button></>}{survey.status === "closed" && <button type="button" disabled={busy} aria-label={`Отчёт: ${survey.title}`} onClick={() => { setError(""); setMessage(""); setReportId(survey.id); setView("report"); }}>Открыть отчёт</button>}</div>
           </article>)}</div>
         </section>}
         {view === "create" && <section className="panel" aria-labelledby="create-heading">
@@ -223,7 +239,7 @@ function Editor({ survey, busy, onSave, onBack }: { survey: Survey; busy: boolea
   const [draft, setDraft] = useState<Survey>(survey);
   const [validation, setValidation] = useState("");
   const [language, setLanguage] = useState<"ru" | "kk">("ru");
-  const readOnly = survey.status !== "draft";
+  const readOnly = !editable(survey);
 
   function updateQuestion(id: string, changes: Partial<Question>) {
     setDraft((current) => ({ ...current, questions: current.questions.map((question) => question.id === id ? { ...question, ...changes } : question) }));
@@ -249,6 +265,8 @@ function Editor({ survey, busy, onSave, onBack }: { survey: Survey; busy: boolea
   return <section aria-labelledby="editor-heading">
     <button type="button" className="link-button" onClick={() => { if (JSON.stringify(draft) === JSON.stringify(survey) || window.confirm("Несохранённые изменения будут потеряны. Вернуться к списку?")) onBack(); }} disabled={busy}>← К списку</button>
     <div className="section-heading"><div><p className="eyebrow">{readOnly ? "Просмотр" : "Черновик"}</p><h2 id="editor-heading">{readOnly ? "Просмотр опроса" : "Редактор опроса"}</h2></div></div>
+    {historical(survey) && <p role="status">Исторический сценарий. Вопросы, ответы и название направления сохранены; редактирование и публикация отключены.</p>}
+    {(choiceDraft(survey) || survey.scenario === "exit") && <p role="status">Основа новой версии: публикация появится после готовности формы и персональных приглашений. Редактор выбора вариантов будет доступен на этапе 3.</p>}
     <form onSubmit={submit} noValidate className="editor-grid">
       <div className="stack"><fieldset disabled={busy || readOnly} className="stack editor-fields">
         <div className="panel stack"><label>Название<input maxLength={120} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
@@ -257,7 +275,7 @@ function Editor({ survey, busy, onSave, onBack }: { survey: Survey; busy: boolea
         <h3>Вопросы</h3>
         {draft.questions.map((question, index) => <fieldset className="panel question stack" key={question.id}>
           <legend>Вопрос {index + 1}</legend>
-          <label>Тип вопроса<select value={question.type} onChange={(e) => updateQuestion(question.id, e.target.value === "scale" ? { type: "scale", scale_min: 1, scale_max: 5 } : { type: "text", scale_min: null, scale_max: null })}><option value="text">Текст</option><option value="scale">Шкала</option></select></label>
+          <label>Тип вопроса<select value={question.type} onChange={(e) => updateQuestion(question.id, e.target.value === "scale" ? { type: "scale", scale_min: 1, scale_max: 5 } : { type: "text", scale_min: null, scale_max: null })}><option value="text">Текст</option><option value="scale">Шкала</option>{question.type === "single_choice" && <option value="single_choice">Один вариант</option>}{question.type === "multiple_choice" && <option value="multiple_choice">Несколько вариантов</option>}</select></label>
           <label>Текст на русском<textarea maxLength={500} value={question.text_ru} onChange={(e) => updateQuestion(question.id, { text_ru: e.target.value })} /></label>
           <label>Текст на казахском<textarea lang="kk" maxLength={500} value={question.text_kk} onChange={(e) => updateQuestion(question.id, { text_kk: e.target.value })} /></label>
           {question.type === "scale" && <div className="scale-fields"><label>Минимум шкалы<input type="number" min="0" max="10" step="1" value={question.scale_min ?? ""} onChange={(e) => updateQuestion(question.id, { scale_min: e.target.value === "" ? null : Number(e.target.value) })} /></label><label>Максимум шкалы<input type="number" min="0" max="10" step="1" value={question.scale_max ?? ""} onChange={(e) => updateQuestion(question.id, { scale_max: e.target.value === "" ? null : Number(e.target.value) })} /></label></div>}
@@ -269,7 +287,7 @@ function Editor({ survey, busy, onSave, onBack }: { survey: Survey; busy: boolea
       <ErrorMessage message={validation} />
       {!readOnly && <div><button disabled={busy}>Сохранить изменения</button></div>}</div>
       <aside className="panel preview" aria-labelledby="preview-heading"><h3 id="preview-heading">Предпросмотр</h3><div className="language-switch" aria-label="Язык предпросмотра"><button type="button" className={language === "ru" ? "active" : "secondary"} aria-pressed={language === "ru"} onClick={() => setLanguage("ru")}>RU</button><button type="button" className={language === "kk" ? "active" : "secondary"} aria-pressed={language === "kk"} onClick={() => setLanguage("kk")}>KZ</button></div>
-        <div lang={language}><h4>{draft.title || "Название опроса"}</h4><ol className="preview-questions">{draft.questions.map((q) => <li key={q.id}><p>{(language === "ru" ? q.text_ru : q.text_kk) || "…"}{q.required && <span aria-label="обязательный вопрос"> *</span>}</p>{q.type === "scale" ? <span className="preview-answer">{q.scale_min ?? "?"} — {q.scale_max ?? "?"}</span> : <span className="preview-answer">{language === "ru" ? "Текстовый ответ" : "Мәтіндік жауап"}</span>}</li>)}</ol></div>
+        <div lang={language}><h4>{draft.title || "Название опроса"}</h4><ol className="preview-questions">{draft.questions.map((q) => <li key={q.id}><p>{(language === "ru" ? q.text_ru : q.text_kk) || "…"}{q.required && <span aria-label="обязательный вопрос"> *</span>}</p>{q.type === "scale" ? <span className="preview-answer">{q.scale_min ?? "?"} — {q.scale_max ?? "?"}</span> : q.type === "text" ? <span className="preview-answer">{language === "ru" ? "Текстовый ответ" : "Мәтіндік жауап"}</span> : <ul>{q.options?.map((option) => <li key={option.id}>{language === "ru" ? option.text_ru : option.text_kk}</li>)}</ul>}</li>)}</ol></div>
       </aside>
     </form>
   </section>;
