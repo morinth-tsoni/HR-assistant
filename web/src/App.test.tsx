@@ -34,6 +34,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/surveys/survey-1/publish") { detail = { ...detail, status: "published", public_token: "public-token" }; items = [detail]; return response(detail); }
   if (path === "/api/surveys/survey-1/close") { detail = { ...detail, status: "closed" }; items = [detail]; return response(detail); }
   if (path === "/api/surveys/survey-1/collection") return response({survey_id: detail.id, collection_kind: "common", response_count: 0, invitations: []});
+  if (path.startsWith("/api/actions")) return response({ items: [], total: 0, offset: 0, limit: 30, as_of_date: "2026-11-13" });
   if (path === "/api/cases/hr-directory") return response([{ id: "user-1", email: "hr@example.com" }]);
   if (path === "/api/cases/case-1" && method === "GET") return response(caseRecord);
   if (path === "/api/cases" && method === "GET") return response([]);
@@ -229,10 +230,10 @@ it("при конфликте случая сохраняет ввод и не �
   expect(JSON.parse(String(calls("/api/cases/case-1", "PATCH")[0][1]?.body)).expected_revision).toBe(1);
 });
 
-it("вкладка действий нового формата объясняет доступность и ведёт к сбору", async () => {
+it("вкладка действий нового формата читает общий список своего опроса", async () => {
   detail = { ...survey, scenario: "onboarding", collection_kind: "personal", status: "published" };
   open("/surveys/survey-1/actions");
-  expect(await screen.findByText(/План действий для этого формата пока недоступен/)).toBeTruthy();
+  expect(await screen.findByText("Действий пока нет")).toBeTruthy();
   expect(screen.queryByText("Полученные ответы")).toBeNull();
   expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/responses"))).toBe(false);
 });

@@ -62,5 +62,4 @@ export function SurveyList({ direction }: { direction?: Direction }) {
     {query.isPending ? <Loading /> : query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : rows.length ? <div className={styles.surveyList}>{rows.map((survey) => <SurveyCard key={survey.id} survey={survey} />)}</div> : search || status ? <Empty title={t("noMatches")} description={t("noMatchesCopy")} to={direction ? `${direction.path}/surveys` : "/surveys"} action={t("reset")} /> : <Empty title={t("noSurveys")} description={t("noSurveysCopy")} />}
   </>;
 }
-export function Actions() { const { t } = useTranslation(); return <><PageHeading title={t("actions")} /><section className={styles.box}><Empty title={t("actionsEmpty")} description={t("actionsEmptyCopy")} to="/surveys?status=closed" action={t("goSurveys")} /></section></>; }
 export function NotFound() { const { t } = useTranslation(); return <><PageHeading title={t("notFound")} /><Empty title="404" description={t("missingCopy")} to="/" action={t("goHome")} /></>; }

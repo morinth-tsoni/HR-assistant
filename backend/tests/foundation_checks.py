@@ -43,7 +43,7 @@ def verify_populated_migration(engine, config):
         connection.execute(users.insert().values(id="old-hr", email="historical@example.test", password_hash="not-a-real-password", is_active=True, created_at=now))
         for scenario in ("retention", "department_processes"):
             questions = [{"id": "old-text", "type": "text", "text_ru": "Старый вымышленный вопрос", "text_kk": "Бұрынғы ойдан шығарылған сұрақ", "required": False}]
-            connection.execute(surveys.insert().values(id=scenario, created_by_id="old-hr", title=f"Historical {scenario}", scenario=scenario, status="closed", questions=questions, published_questions=questions, public_token=f"old-{scenario}", published_at=now, closed_at=now, created_at=now, updated_at=now, action_plan=[{"id": "local-action", "description": "Сохранить вымышленную историю", "owner": None, "due_date": None, "completed": False}], actions_revision=3, actions_updated_at=now))
+            connection.execute(surveys.insert().values(id=scenario, created_by_id="old-hr", title=f"Historical {scenario}", scenario=scenario, status="closed", questions=questions, published_questions=questions, public_token=f"old-{scenario}", published_at=now, closed_at=now, created_at=now, updated_at=now, action_plan=[{"id": "local-action", "description": "Сохранить вымышленную историю", "owner": None, "due_date": None, "completed": scenario == "department_processes"}], actions_revision=3, actions_updated_at=now))
             connection.execute(responses.insert().values(id=f"response-{scenario}", survey_id=scenario, answers={"old-text": "Вымышленный старый ответ"}, language="ru", submitted_at=now, is_generated_demo=True, comment_categories={"old-text": "Старая тема"}))
         connection.commit()
         before = {table.name: list(connection.execute(select(table).order_by(table.c.id)).mappings()) for table in (users, surveys, responses)}
@@ -55,6 +55,13 @@ def verify_populated_migration(engine, config):
         assert connection.scalar(text("SELECT count(*) FROM surveys WHERE revision=1")) == 2
         assert connection.scalar(text("SELECT count(*) FROM survey_responses WHERE invitation_id IS NULL")) == 2
         assert connection.scalar(text("SELECT count(*) FROM surveys WHERE collection_kind='common' AND participation_notice IS NOT NULL AND public_token LIKE 'old-%'")) == 2
+        moved = Table("hr_actions", MetaData(), autoload_with=connection)
+        moved_rows = list(connection.execute(select(moved)).mappings())
+        assert len(moved_rows) == 2 and len({row["id"] for row in moved_rows}) == 2
+        assert {row["legacy_id"] for row in moved_rows} == {"local-action"}
+        assert all(row["legacy_snapshot"] == next(old["action_plan"][0] for old in before["surveys"] if old["id"] == row["survey_id"]) and row["created_by_id"] is None and row["effect_state"] == "not_assessed" and row["completed_at"] is None for row in moved_rows)
+        assert {row["status"] for row in moved_rows} == {"planned", "completed"}
+        assert connection.scalar(text("SELECT count(*) FROM hr_action_events WHERE kind='legacy_migrated'")) == 2
         assert compare_metadata(MigrationContext.configure(connection, opts={"compare_type": True}), Base.metadata) == []
         connection.commit()
         command.downgrade(config, "0004_reports_and_demo")
@@ -259,6 +266,72 @@ def verify_analysis_concurrency(engine):
         assert database.scalar(select(AnalysisVersion)).snapshot["fingerprint"] == snapshot["fingerprint"]
 
 
+def verify_action_concurrency(engine):
+    from uuid import uuid4
+    from hr_platform.actions.models import HRAction, ActionEvent
+    from hr_platform.actions.schemas import ActionCreate, ActionUpdate
+    from hr_platform.actions.service import create_action, change_action
+    from hr_platform.actions.legacy import legacy_actions, replace_legacy_plan
+    from hr_platform.surveys.report_schemas import ActionsUpdate
+    from hr_platform.surveys.router import get_company_survey
+
+    with Session(engine) as database:
+        context = AuthenticatedContext(user=database.get(HRUser, "admin-1"), session=database.get(HRSession, "session-1"))
+        response = database.scalar(select(SurveyResponse).where(SurveyResponse.survey_id == "duplicate-send"))
+        action = create_action(ActionCreate(request_id=uuid4(), survey_id="duplicate-send", source_kind="response", response_id=response.id, description="Synthetic early action"), context, database)
+
+    def together(operation):
+        barrier = Barrier(2)
+        def worker(i):
+            with Session(engine) as database:
+                context = AuthenticatedContext(user=database.get(HRUser, f"admin-{i}"), session=database.get(HRSession, f"session-{i}"))
+                barrier.wait(timeout=10)
+                try:
+                    return 200, operation(i, context, database)
+                except HTTPException as error:
+                    return error.status_code, None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return list(pool.map(worker, (1, 2)))
+
+    requests = {i: ActionUpdate(request_id=uuid4(), expected_revision=1, description=f"Synthetic update by HR {i}") for i in (1, 2)}
+    results = together(lambda i, context, database: change_action(action["id"], requests[i], context, database))
+    assert sorted(code for code, _ in results) == [200, 409]
+    winner = next(result for code, result in results if code == 200)
+    i = 1 if winner["updated_by_id"] == "admin-1" else 2
+    with Session(engine) as database:
+        context = AuthenticatedContext(user=database.get(HRUser, f"admin-{i}"), session=database.get(HRSession, f"session-{i}"))
+        assert change_action(action["id"], requests[i], context, database)["revision"] == 2
+        assert database.scalar(select(func.count()).select_from(ActionEvent).where(ActionEvent.action_id == action["id"])) == 2
+        version_id = database.scalar(text("SELECT id FROM survey_analysis_versions LIMIT 1"))
+        for values in ({"source_kind": "response", "response_id": action["response_id"], "case_id": action["case_id"]}, {"source_kind": "theme", "analysis_version_id": version_id, "theme_id": "wrong-pair"}):
+            try:
+                with database.begin_nested():
+                    database.add(HRAction(survey_id="retention", description="Invalid source pair", source_snapshot={}, **values))
+                    database.flush()
+            except IntegrityError:
+                pass
+            else:
+                raise AssertionError("Cross-survey action source FK was not enforced")
+
+    with Session(engine) as database:
+        old = database.scalar(select(HRAction).where(HRAction.survey_id == "retention"))
+        old_id, old_revision = old.id, old.revision
+        survey_revision = database.get(Survey, "retention").actions_revision
+    def change_legacy(i, context, database):
+        if i == 1:
+            return change_action(old_id, ActionUpdate(request_id=uuid4(), expected_revision=old_revision, description="Saved through global list"), context, database)
+        survey = get_company_survey("retention", database, lock=True)
+        return replace_legacy_plan(survey, ActionsUpdate(expected_revision=survey_revision, items=[{"id": "local-action", "description": "Saved through legacy client"}]), context, database)
+    results = together(change_legacy)
+    assert sorted(code for code, _ in results) == [200, 409]
+    with Session(engine) as database:
+        saved = database.get(HRAction, old_id)
+        survey = database.get(Survey, "retention")
+        assert saved.revision == old_revision + 1 and survey.actions_revision == survey_revision + 1
+        assert legacy_actions(survey).items[0].description == saved.description
+        assert survey.action_plan[0]["description"] == "Сохранить вымышленную историю"
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -276,6 +349,7 @@ def run_disposable_postgres_checks():
         verify_postgres_concurrency(engine)
         verify_personal_concurrency(engine)
         verify_analysis_concurrency(engine)
+        verify_action_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL migration, FKs, HR/admin revisions, collection races and concurrent/idempotent manual analysis passed.")
+    print("PostgreSQL migrations/FKs, collection/review races, action revisions/idempotency and legacy/global action race passed.")

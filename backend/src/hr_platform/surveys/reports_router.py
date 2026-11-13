@@ -12,6 +12,7 @@ from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey, SurveyResponse
 from hr_platform.cases.models import SurveyInvitation
 from hr_platform.surveys.analysis import eligible_responses
+from hr_platform.actions.legacy import replace_legacy_plan
 from hr_platform.surveys.report_schemas import ActionsRead, ActionsUpdate, CategoryUpdate, DemoResponseCreate, SurveyReport
 from hr_platform.surveys.reporting import actions_for, build_report
 from hr_platform.surveys.router import get_company_survey
@@ -58,13 +59,7 @@ def save_actions(
     survey = get_company_survey(survey_id, database, lock=True)
     require_closed(survey)
     require_legacy_report(survey)
-    if survey.actions_revision != payload.expected_revision:
-        raise HTTPException(status_code=409, detail="The action plan changed. Reload the report before saving")
-    survey.action_plan = [item.model_dump(mode="json") for item in payload.items]
-    survey.actions_revision += 1
-    survey.actions_updated_at = datetime.now(UTC)
-    database.commit()
-    return actions_for(survey)
+    return replace_legacy_plan(survey, payload, context, database)
 
 
 @router.post("/{survey_id}/demo-responses", status_code=201)

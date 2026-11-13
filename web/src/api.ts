@@ -60,22 +60,6 @@ export type NamedResponse = { id: string; survey_id: string; survey_title: strin
 
 export type Auth = { user: { id: string; email: string; is_admin: boolean }; csrf_token: string; demo_mode?: boolean };
 
-export type ActionItem = { id: string; description: string; owner: string | null; due_date: string | null; completed: boolean };
-export type ActionPlan = { items: ActionItem[]; revision: number; updated_at: string | null };
-export type DemoComment = { response_id: string; question_id: string; text: string; language: string; category: string | null };
-export type SurveyReport = {
-  survey_id: string;
-  title: string;
-  total_responses: number;
-  status: "empty" | "insufficient_data" | "ready";
-  minimum_group_size: number;
-  demo_mode: boolean;
-  questions: { question: Question; valid_count: number; missing_count: number; invalid_count: number; status: "empty" | "insufficient_data" | "ready"; mean: number | null; distribution: { value: number; count: number; percent: number }[] | null }[];
-  comments: DemoComment[];
-  themes: { category: string; comment_count: number }[];
-  actions: ActionPlan;
-};
-
 export class ApiError extends Error {
   status: number;
   issues?: { loc: (string | number)[]; msg: string; type: string }[];

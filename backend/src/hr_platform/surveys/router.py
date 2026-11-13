@@ -141,6 +141,9 @@ def delete_survey(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only draft surveys can be deleted")
     if survey.revision != expected_revision:
         raise HTTPException(status_code=409, detail="Survey has changed; reload before deleting")
+    from hr_platform.actions.models import HRAction
+    if database.scalar(select(HRAction.id).where(HRAction.survey_id == survey.id).limit(1)):
+        raise HTTPException(status_code=409, detail="A draft with preserved action history cannot be deleted")
     database.delete(survey)
     database.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

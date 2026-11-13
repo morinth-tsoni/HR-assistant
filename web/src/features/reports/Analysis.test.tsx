@@ -31,6 +31,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   const match = path.match(/\/analysis\/versions\/(\d+)$/);
   if (match) return json(versions.find((version) => version.revision === Number(match[1])));
   if (path.startsWith("/api/surveys/survey/analysis?")) return json(snapshot);
+  if (path.startsWith("/api/actions?")) return json({ items: [], total: 0, offset: 0, limit: 5, as_of_date: "2026-11-13" });
   if (path === "/api/surveys") return json([]);
   throw new Error(`Unexpected ${method} ${path}`);
 });

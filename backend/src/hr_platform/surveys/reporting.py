@@ -11,7 +11,8 @@ def report_status(count: int) -> str:
 
 
 def actions_for(survey: Survey) -> ActionsRead:
-    return ActionsRead(items=survey.action_plan, revision=survey.actions_revision, updated_at=survey.actions_updated_at)
+    from hr_platform.actions.legacy import legacy_actions
+    return legacy_actions(survey)
 
 
 def build_report(survey: Survey, responses: list[SurveyResponse], *, demo_mode: bool) -> SurveyReport:
