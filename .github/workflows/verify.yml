@@ -42,5 +42,7 @@ jobs:
             artifacts/delivery-report.png
             artifacts/e2e/**
             artifacts/prototype/**
+            artifacts/stage-2/**
+            artifacts/palette-result.json
           if-no-files-found: ignore
           retention-days: 7

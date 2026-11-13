@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { ApiError, errorMessage, request } from "./api";
 import type { ActionItem, ActionPlan, Auth, DemoComment, SurveyReport } from "./api";
 
-export default function Report({ surveyId, auth, onBack, onUnauthorized }: { surveyId: string; auth: Auth; onBack: () => void; onUnauthorized: (error: unknown) => void }) {
+export default function Report({ surveyId, auth, onBack, onUnauthorized, onDirtyChange, managedNavigation = false }: { surveyId: string; auth: Auth; onBack: () => void; onUnauthorized: (error: unknown) => void; onDirtyChange?: (dirty: boolean) => void; managedNavigation?: boolean }) {
   const [report, setReport] = useState<SurveyReport | null>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [categories, setCategories] = useState<Record<string, string>>({});
@@ -16,6 +16,7 @@ export default function Report({ surveyId, auth, onBack, onUnauthorized }: { sur
   const dirty = report !== null && (JSON.stringify(actions) !== JSON.stringify(report.actions.items) || report.comments.some((comment) => (categories[commentKey(comment)] ?? "") !== (comment.category ?? "")));
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   function failure(err: unknown) {
     if (err instanceof ApiError && err.status === 401) onUnauthorized(err);
@@ -66,7 +67,7 @@ export default function Report({ surveyId, auth, onBack, onUnauthorized }: { sur
   for (const comment of report?.comments ?? []) if (comment.category) themes.set(comment.category, (themes.get(comment.category) ?? 0) + 1);
 
   return <section className="stack" aria-labelledby="report-heading">
-    <div className="actions"><button type="button" className="link-button" disabled={busy} onClick={() => { if (!dirty || window.confirm("Вернуться к списку? Несохранённые изменения будут потеряны.")) onBack(); }}>← К списку</button><button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm("Обновить отчёт? Несохранённые изменения будут потеряны.")) { setMessage(""); setAttempt((value) => value + 1); } }}>Обновить отчёт</button></div>
+    <div className="actions">{!managedNavigation && <button type="button" className="link-button" disabled={busy} onClick={() => { if (managedNavigation || !dirty || window.confirm("Вернуться к списку? Несохранённые изменения будут потеряны.")) onBack(); }}>← К списку</button>}<button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm("Обновить отчёт? Несохранённые изменения будут потеряны.")) { setMessage(""); setAttempt((value) => value + 1); } }}>Обновить отчёт</button></div>
     <h2 id="report-heading">Отчёт{report ? `: ${report.title}` : ""}</h2>
     {busy && <p role="status">Загрузка…</p>}
     {error && <p ref={errorRef} tabIndex={-1} role="alert" className="error">{error}</p>}

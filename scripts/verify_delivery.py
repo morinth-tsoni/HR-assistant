@@ -87,6 +87,7 @@ def main() -> None:
     try:
         print("[1/6] Backend/frontend checks", flush=True)
         run([sys.executable, "-m", "pytest", "-c", "backend/pyproject.toml", "backend/tests"], env=env)
+        run(["node", "scripts/verify_palette.cjs"], env=env)
         run([npm, "--prefix", "web", "test"], env=env)
         run([npm, "--prefix", "web", "run", "build"], env=env)
 
@@ -155,7 +156,7 @@ def main() -> None:
         for container in (api_id, run(demo + ["ps", "-q", "web"], env=env, capture=True)):
             assert run(["docker", "exec", container, "id", "-u"], capture=True) != "0"
         success = True
-        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "static build", "fresh Docker volumes", "standard/demo readiness", "populated 0004 migration and downgrade", "PostgreSQL FKs and uniqueness", "concurrent revisions and last administrator", "shared HR workspace and case history", "Playwright employee and HR flow", "binary backup integrity", "restore without overwrite", "restored report/actions/cases/invitations", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
+        result = {"status": "passed", "checked_at": datetime.now(UTC).isoformat(), "standard_project": standard_project, "demo_project": demo_project, "checks": ["unit tests", "palette contrast", "static build", "fresh Docker volumes", "standard/demo readiness", "populated 0004 migration and downgrade", "PostgreSQL FKs and uniqueness", "concurrent revisions and last administrator", "shared HR workspace and case history", "Playwright employee and HR flow", "deep links, history, mobile keyboard and RU/KZ", "binary backup integrity", "restore without overwrite", "restored report/actions/cases/invitations", "revoked restored sessions", "source and standard isolation", "migration consistency", "non-root runtime"]}
         (ARTIFACTS / "delivery-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         if not success:

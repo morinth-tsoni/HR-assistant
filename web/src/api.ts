@@ -72,7 +72,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: { method?: string; body?: unknown; csrf?: string; anonymous?: boolean } = {}): Promise<T> {
+export async function request<T>(path: string, options: { method?: string; body?: unknown; csrf?: string; anonymous?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.csrf) headers["X-CSRF-Token"] = options.csrf;
@@ -80,9 +80,12 @@ export async function request<T>(path: string, options: { method?: string; body?
     method: options.method ?? "GET",
     credentials: options.anonymous ? "omit" : "include",
     headers,
+    signal: options.signal,
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
+  if (options.signal?.aborted) throw new DOMException("Request aborted", "AbortError");
   if (!response.ok) {
+    if (response.status === 401 && !options.anonymous && !path.startsWith("/auth/")) window.dispatchEvent(new Event("hr:session-expired"));
     let detail = "";
     try {
       const data: unknown = await response.json();
