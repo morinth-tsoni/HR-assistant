@@ -4,7 +4,7 @@ The API is a FastAPI application under `src/hr_platform`. Database connections a
 
 ## Local checks
 
-Stage 7 starts with a standalone, database-free Gemini qualification command. It defaults to offline checks and is not exposed by product routes. See [setup, live quota gates and human quality review](../docs/development/stage-7-verification.md); persisted AI jobs and frontend integration are pending NEXT-023. Keys belong only in the environment or ignored `.env.ai.local`.
+Stage 7 starts with a standalone, database-free Gemini qualification command. It defaults to offline checks and is not exposed by product routes. See [setup, live quota gates and content quality review](../docs/development/stage-7-verification.md); persisted AI jobs and frontend integration are pending NEXT-023. Keys belong only in the environment or ignored `.env.ai.local`.
 
 Install the locked runtime and development dependencies from the repository root:
 

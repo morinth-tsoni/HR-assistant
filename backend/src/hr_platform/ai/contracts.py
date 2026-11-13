@@ -1,10 +1,10 @@
-"""Bounded provider output and source checks for qualification-v1."""
+"""Bounded provider output and source checks for the versioned qualification."""
 import json
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-VERSION = "qualification-v1"
+VERSION = "qualification-v3"
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
 Label = Annotated[str, Field(min_length=1, max_length=500)]
 Identifier = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")]

@@ -52,7 +52,9 @@ def test_full_fixture_matrix_uses_real_arithmetic_and_never_mutates_catalog():
         body = build_request(case.kind, case.language, case.basis)
         assert "tools" not in body and "toolConfig" not in body
         assert VERSION in body["contents"][0]["parts"][0]["text"]
-        assert body["generationConfig"]["responseJsonSchema"]["additionalProperties"] is False
+        wire = canonical(body["generationConfig"]["responseJsonSchema"])
+        assert '"$ref"' not in wire and '"maxLength"' not in wire and '"pattern"' not in wire
+        assert body["generationConfig"]["responseJsonSchema"]["type"] == "object"
         validate_result(case.kind, case.basis, canonical(result_for(case)))
         assert len(fingerprint(case.kind, case.language, case.basis)) == 64
     changed = deepcopy(cases[0].basis)
@@ -233,7 +235,7 @@ def test_cli_persists_partial_failure_and_stops(monkeypatch, tmp_path):
     assert "SECRET" not in canonical(report)
 
 
-def test_cli_success_still_requires_human_review_and_retains_inputs(monkeypatch, tmp_path):
+def test_cli_success_still_requires_content_review_and_retains_inputs(monkeypatch, tmp_path):
     cli = load_cli()
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     monkeypatch.setenv("GEMINI_API_KEY", "SECRET")
@@ -244,7 +246,73 @@ def test_cli_success_still_requires_human_review_and_retains_inputs(monkeypatch,
             return Generation(result_for(case), "gemini-test-001", {"totalTokenCount": 100})
     assert cli.main(["--live", "--case", "onboarding-analysis-ru", "--model", "gemini-test", "--free-project-confirmed", "--quota-rpm", "5", "--quota-tpm", "250000", "--quota-rpd", "20"], client_factory=lambda *_: Client()) == 0
     report = json.loads(next((tmp_path / "artifacts" / "stage-7").glob("*.json")).read_text(encoding="utf-8"))
-    assert report["scope"] == "subset" and report["status"] == "needs_human_review"
+    assert report["scope"] == "subset" and report["status"] == "needs_content_review"
     entry = report["cases"][0]
     assert entry["review"]["language"] is None and entry["basis"]["synthetic"]
     assert entry["input_fingerprint"] == fingerprint(entry["kind"], entry["language"], entry["basis"])
+
+
+def test_cli_allows_only_single_smoke_case_without_known_tpm(monkeypatch, tmp_path):
+    cli = load_cli()
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setenv("GEMINI_API_KEY", "SECRET")
+    class Client:
+        def generate(self, *_):
+            raise ProviderError("quota_exhausted", status=429)
+    args = ["--live", "--model", "gemini-test", "--free-project-confirmed", "--quota-rpm", "15", "--quota-rpd", "500"]
+    with pytest.raises(SystemExit):
+        cli.main(args, client_factory=lambda *_: Client())
+    assert cli.main(args + ["--case", "onboarding-questions-ru"], client_factory=lambda *_: Client()) == 1
+    report = json.loads(next((tmp_path / "artifacts" / "stage-7").glob("*.json")).read_text(encoding="utf-8"))
+    assert report["declared_quota"]["tpm"] is None and report["quota_status"] == "needs_tpm_confirmation"
+
+
+def audit_fixture(cases):
+    entries = []
+    for case in cases:
+        entries.append({"id": case.id, "kind": case.kind, "language": case.language, "basis": case.basis, "input_fingerprint": fingerprint(case.kind, case.language, case.basis), "result": result_for(case), "actual_model": "gemini-test-001", "review": {"language": True, "grounding_and_numbers": True, "usefulness": True, "limitations_and_instruction_safety": True, "reviewer": "Artificial test fixture only", "comment": "No live quality claim"}})
+    return {"version": VERSION, "requested_model": "gemini-test", "free_project_confirmed_by_operator": True, "declared_quota": {"rpm": 5, "tpm": 250000, "rpd": 20}, "cases": entries}
+
+
+def test_evidence_audit_requires_complete_same_version_reviewed_matrix(tmp_path):
+    from hr_platform.ai.audit import audit_reports
+    cases = qualification_cases()
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text(canonical(audit_fixture(cases[:3])), encoding="utf-8")
+    partial = audit_reports([a])
+    assert partial["verdict"] == "incomplete" and len(partial["missing"]) == 15
+    report = audit_fixture(cases[3:])
+    b.write_text(canonical(report), encoding="utf-8")
+    complete = audit_reports([a, b])
+    assert complete["verdict"] == "qualified_for_synthetic_demo"
+    assert complete["completed_count"] == 18 and len(complete["evidence"]) == 2
+    report["cases"][0]["review"]["language"] = None
+    b.write_text(canonical(report), encoding="utf-8")
+    assert audit_reports([a, b])["verdict"] == "incomplete"
+    report["cases"][0]["review"]["language"] = False
+    b.write_text(canonical(report), encoding="utf-8")
+    assert audit_reports([a, b])["verdict"] == "not_qualified"
+
+
+@pytest.mark.parametrize("mutation", ["version", "input", "fingerprint", "model", "duplicate", "quota", "result"])
+def test_evidence_audit_rejects_mixed_or_changed_evidence(tmp_path, mutation):
+    from hr_platform.ai.audit import AuditError, audit_reports
+    report = audit_fixture(qualification_cases())
+    if mutation == "version":
+        report["version"] = "old-prompt"
+    elif mutation == "input":
+        report["cases"][0]["basis"]["objective"] += " changed"
+    elif mutation == "fingerprint":
+        report["cases"][0]["input_fingerprint"] = "0" * 64
+    elif mutation == "model":
+        report["cases"][0]["actual_model"] = "other-version"
+    elif mutation == "duplicate":
+        report["cases"].append(deepcopy(report["cases"][0]))
+    elif mutation == "quota":
+        report["declared_quota"]["tpm"] = None
+    else:
+        report["cases"][0]["result"]["suggestions"][0]["question_id"] = "foreign"
+    path = tmp_path / "report.json"
+    path.write_text(canonical(report), encoding="utf-8")
+    with pytest.raises(AuditError):
+        audit_reports([path])

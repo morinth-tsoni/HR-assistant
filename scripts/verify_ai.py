@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend" / "src"))
 
 from hr_platform.ai.contracts import VERSION
+from hr_platform.ai.audit import AuditError, audit_reports
 from hr_platform.ai.gemini import GeminiProbe, ProviderError
 from hr_platform.ai.prompts import build_request, fingerprint
 from hr_platform.ai.qualification import qualification_cases
@@ -40,6 +41,7 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="Validate fixtures and request schemas without network (default)")
     mode.add_argument("--live", action="store_true", help="Send the built-in synthetic cases to Gemini")
+    mode.add_argument("--audit-report", action="append", type=Path, help="Audit selected live report(s) offline, including explicit content reviews")
     parser.add_argument("--case", action="append", default=[], help="Run selected case ID(s); subset cannot qualify the whole model")
     parser.add_argument("--model", help="Literal model ID checked against current Free Tier")
     parser.add_argument("--free-project-confirmed", action="store_true", help="Operator checked the model's Free Tier and project with no paid billing")
@@ -48,6 +50,14 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
     parser.add_argument("--quota-rpd", type=int)
     parser.add_argument("--interval-seconds", type=float, default=15)
     args = parser.parse_args(argv)
+    if args.audit_report:
+        try:
+            audited = audit_reports(args.audit_report)
+        except AuditError as error:
+            print(f"Audit rejected: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps(audited, ensure_ascii=False, indent=2))
+        return 0 if audited["verdict"] == "qualified_for_synthetic_demo" else 1
     cases = qualification_cases()
     if args.case:
         if set(args.case) - {case.id for case in cases}:
@@ -60,8 +70,10 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
         return 0
     if not args.free_project_confirmed or not args.model:
         parser.error("Live mode requires --model and --free-project-confirmed after checking AI Studio")
-    if any(value is None or value < 1 for value in (args.quota_rpm, args.quota_tpm, args.quota_rpd)):
-        parser.error("Record positive project/model RPM, TPM, RPD from AI Studio")
+    if any(value is None or value < 1 for value in (args.quota_rpm, args.quota_rpd)) or args.quota_tpm is not None and args.quota_tpm < 1:
+        parser.error("Record positive project/model RPM and RPD; TPM must be positive when known")
+    if args.quota_tpm is None and len(cases) != 1:
+        parser.error("Without a confirmed TPM limit, only one selected smoke case is allowed")
     if len(cases) > args.quota_rpd:
         parser.error("Selected cases exceed daily quota; select a subset or wait for an available quota")
     if not 0 <= args.interval_seconds <= 300:
@@ -75,11 +87,11 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
     artifact_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = artifact_dir / f"qualification-{stamp}-{uuid4().hex[:8]}.json"
-    report = {"version": VERSION, "started_at": datetime.now(UTC).isoformat(), "requested_model": args.model, "free_project_confirmed_by_operator": True, "declared_quota": {"rpm": args.quota_rpm, "tpm": args.quota_tpm, "rpd": args.quota_rpd}, "scope": "full" if len(cases) == len(qualification_cases()) else "subset", "status": "running", "cases": []}
+    report = {"version": VERSION, "started_at": datetime.now(UTC).isoformat(), "requested_model": args.model, "free_project_confirmed_by_operator": True, "declared_quota": {"rpm": args.quota_rpm, "tpm": args.quota_tpm, "rpd": args.quota_rpd}, "quota_status": "declared" if args.quota_tpm is not None else "needs_tpm_confirmation", "scope": "full" if len(cases) == len(qualification_cases()) else "subset", "status": "running", "cases": []}
     write_report(path, report)
     # Space calls conservatively; TPM includes both prompt and generated/thinking tokens.
     # This estimate cannot prove the provider's tokenizer/quota accounting or remaining daily quota.
-    interval = max(args.interval_seconds, 60 / args.quota_rpm + 1, 60 * (32768 + 8192) / args.quota_tpm + 1)
+    interval = max(args.interval_seconds, 60 / args.quota_rpm + 1, 60 * (32768 + 8192) / args.quota_tpm + 1 if args.quota_tpm else 60)
     try:
         for index, case in enumerate(cases):
             if index:
@@ -101,7 +113,7 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
                 write_report(path, report)
                 print(f"Stopped: {error.code}. Report: {path.relative_to(ROOT)}", file=sys.stderr)
                 return 1
-            entry.update(status="needs_human_review", generated_at=datetime.now(UTC).isoformat(), actual_model=generated.actual_model, usage=generated.usage, result=generated.result)
+            entry.update(status="needs_content_review", generated_at=datetime.now(UTC).isoformat(), actual_model=generated.actual_model, usage=generated.usage, result=generated.result)
             write_report(path, report)
     except KeyboardInterrupt:
         if report["cases"] and report["cases"][-1]["status"] == "request_started":
@@ -109,10 +121,10 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
         report["status"] = "interrupted"
         write_report(path, report)
         return 130
-    report["status"] = "needs_human_review"
+    report["status"] = "needs_content_review"
     report["finished_at"] = datetime.now(UTC).isoformat()
     write_report(path, report)
-    print(f"Live structural check finished; human review required: {path.relative_to(ROOT)}")
+    print(f"Live structural check finished; content review required: {path.relative_to(ROOT)}")
     return 0
 
 
