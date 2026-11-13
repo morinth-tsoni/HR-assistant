@@ -15,7 +15,7 @@ uv sync --project backend --locked
 
 Run all commands below from the repository root after installing dependencies. Start a disposable local PostgreSQL instance first; for the example database use `docker compose --env-file .env.example up -d db`.
 
-Set the environment explicitly. Neither `.env.example` nor the prototype's `.env` is loaded automatically by the new application. The values below match the local defaults in [.env.example](../.env.example); adjust the database URL and browser origin if you change them. `PYTHONPATH` must point to `backend/src`, because the project is not installed as a Python package.
+Set the environment explicitly. The application does not load `.env.example` automatically; the legacy prototype's `.env` has been removed from the working tree. The values below match the local defaults in [.env.example](../.env.example); adjust the database URL and browser origin if you change them. `PYTHONPATH` must point to `backend/src`, because the project is not installed as a Python package.
 
 ```powershell
 $env:APP_ENV = 'development'

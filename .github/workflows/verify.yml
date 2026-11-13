@@ -30,6 +30,8 @@ jobs:
           npm --prefix web exec -- playwright install --with-deps chromium
       - name: Verify clean delivery and recovery
         run: backend/.venv/bin/python scripts/verify_delivery.py --build-no-cache
+      - name: Verify connected product prototype
+        run: node scripts/verify_prototype.cjs
       - name: Upload non-database evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -39,5 +41,6 @@ jobs:
             artifacts/delivery-result.json
             artifacts/delivery-report.png
             artifacts/e2e/**
+            artifacts/prototype/**
           if-no-files-found: ignore
           retention-days: 7
