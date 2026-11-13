@@ -22,6 +22,12 @@ router = APIRouter(prefix="/api/surveys", tags=["reports and demo"])
 def require_closed(survey: Survey) -> None:
     if survey.status != "closed":
         raise HTTPException(status_code=409, detail="Close collection before viewing the report or planning actions")
+    require_legacy_report(survey)
+
+
+def require_legacy_report(survey: Survey) -> None:
+    if survey.collection_kind != "common" or any(item["type"] not in {"scale", "text"} for item in (survey.published_questions or survey.questions)):
+        raise HTTPException(status_code=409, detail="The structured report for this collection is implemented in the next reporting stage")
 
 
 @router.get("/{survey_id}/report", response_model=SurveyReport)
@@ -70,6 +76,7 @@ def generate_demo_responses(
     survey = get_company_survey(survey_id, database, lock=True)
     if survey.status != "published":
         raise HTTPException(status_code=409, detail="Demo responses require an open published survey")
+    require_legacy_report(survey)
     if database.scalar(select(SurveyResponse.id).where(SurveyResponse.survey_id == survey.id, SurveyResponse.is_generated_demo.is_(True)).limit(1)):
         raise HTTPException(status_code=409, detail="Generated demo responses already exist for this survey")
     rng = random.Random(payload.seed)

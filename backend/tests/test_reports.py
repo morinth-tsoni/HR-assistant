@@ -187,10 +187,14 @@ async def test_demo_generator_and_manual_categories_are_isolated(context, monkey
 
 
 @pytest.mark.parametrize("scenario", ["onboarding", "pulse"])
-async def test_generator_respects_each_scenario_and_produces_a_complete_report(context, monkeypatch, scenario) -> None:
+async def test_generator_preserves_legacy_common_scenarios_and_complete_reports(context, monkeypatch, scenario) -> None:
     client, _, engine, _ = context
     enable_demo(engine, monkeypatch, client)
     survey = (await client.post("/api/surveys", json={"title": "Scenario demonstration", "scenario": scenario})).json()
+    # Existing pre-0007 onboarding collections retain their common-link semantics.
+    with Session(engine) as database:
+        database.get(Survey, survey["id"]).collection_kind = "common"
+        database.commit()
     base = f"/api/surveys/{survey['id']}"
     assert (await client.post(base + "/demo-responses", json={})).status_code == 409
     assert (await client.post(base + "/publish", json={"expected_revision": 1})).status_code == 200

@@ -12,6 +12,7 @@ from hr_platform.cases.models import SurveyCase, SurveyInvitation
 from hr_platform.database import get_database_session
 from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.router import get_company_survey
+from hr_platform.surveys.models import Survey, SurveyResponse
 
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
@@ -58,6 +59,27 @@ class InvitationRead(BaseModel):
     expires_at: datetime | None
     revoked_at: datetime | None
     completed_at: datetime | None
+    link_revision: int
+    issued: bool = False
+    person_name_snapshot: str | None = None
+    response_id: str | None = None
+    survey_title: str = ""
+    survey_status: str = ""
+    status: str = "pending"
+
+
+def serialize_invitation(invitation: SurveyInvitation, database: Session) -> InvitationRead:
+    result = InvitationRead.model_validate(invitation)
+    survey = database.get(Survey, invitation.survey_id)
+    result.survey_title = survey.title
+    result.survey_status = survey.status
+    result.issued = invitation.token_hash is not None
+    result.response_id = database.scalar(select(SurveyResponse.id).where(SurveyResponse.invitation_id == invitation.id))
+    expiry = invitation.expires_at
+    if expiry is not None and expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=UTC)
+    result.status = "completed" if invitation.completed_at else "closed" if survey.status == "closed" else "revoked" if invitation.revoked_at else "expired" if expiry and expiry <= datetime.now(UTC) else "issued" if result.issued else "pending"
+    return result
 
 
 class CaseRead(BaseModel):
@@ -87,7 +109,7 @@ def get_case(case_id: str, database: Session, *, lock: bool = False) -> SurveyCa
 
 def read_case_model(case: SurveyCase, database: Session) -> CaseRead:
     result = CaseRead.model_validate(case)
-    result.invitations = [InvitationRead.model_validate(row) for row in database.scalars(
+    result.invitations = [serialize_invitation(row, database) for row in database.scalars(
         select(SurveyInvitation).where(SurveyInvitation.case_id == case.id).order_by(SurveyInvitation.created_at, SurveyInvitation.id)
     )]
     return result
@@ -121,6 +143,14 @@ def create_case(
     database.commit()
     database.refresh(case)
     return read_case_model(case, database)
+
+
+@router.get("/hr-directory")
+def hr_directory(
+    _: AuthenticatedContext = Depends(get_authenticated_context),
+    database: Session = Depends(get_database_session),
+) -> list[dict[str, str]]:
+    return [{"id": user.id, "email": user.email} for user in database.scalars(select(HRUser).where(HRUser.is_active.is_(True)).order_by(HRUser.email))]
 
 
 @router.get("/{case_id}", response_model=CaseRead)
@@ -167,12 +197,12 @@ def attach_case(
     require_synthetic_collection()
     survey = get_company_survey(survey_id, database, lock=True)
     case = get_case(case_id, database, lock=True)
-    if survey.status != "draft" or survey.scenario != case.case_type:
-        raise HTTPException(status_code=409, detail="Attach cases only to a draft of the same named direction")
+    if survey.status not in {"draft", "published"} or survey.collection_kind != "personal" or survey.scenario != case.case_type:
+        raise HTTPException(status_code=409, detail="Attach cases only to an open personal survey of the same direction")
     invitation = database.scalar(select(SurveyInvitation).where(SurveyInvitation.case_id == case_id, SurveyInvitation.survey_id == survey_id))
     if invitation is None:
         invitation = SurveyInvitation(case_id=case_id, survey_id=survey_id)
         database.add(invitation)
         database.commit()
         database.refresh(invitation)
-    return invitation
+    return serialize_invitation(invitation, database)

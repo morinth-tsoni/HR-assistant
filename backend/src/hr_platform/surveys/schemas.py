@@ -131,6 +131,8 @@ class SurveyRead(BaseModel):
     revision: int
     template_id: str | None = None
     template_version: int | None = None
+    collection_kind: Literal["common", "personal"]
+    participation_notice: dict[str, str] | None
     title: str
     scenario: Scenario
     objective: str | None
@@ -166,13 +168,15 @@ class PublicSurveyRead(BaseModel):
     objective: str | None
     questions: list[SurveyQuestion]
     collection_mode: Literal["synthetic"] = "synthetic"
+    participation: dict[str, str]
+    person_name: str | None = None
 
 
 class PublicResponseCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     language: Literal["ru", "kk"]
-    answers: dict[str, StrictInt | Annotated[str, Field(max_length=4000)] | None] = Field(max_length=40)
+    answers: dict[str, StrictInt | Annotated[str, Field(max_length=4000)] | Annotated[list[Annotated[str, Field(strict=True, max_length=64)]], Field(max_length=20)] | None] = Field(max_length=40)
     synthetic_acknowledged: StrictBool
 
     @field_validator("synthetic_acknowledged")

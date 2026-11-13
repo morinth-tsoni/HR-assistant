@@ -28,6 +28,8 @@ export type Survey = {
   revision: number;
   template_id?: string | null;
   template_version?: number | null;
+  collection_kind?: "common" | "personal";
+  participation_notice?: { kind: string; notice_ru: string; notice_kk: string } | null;
   created_by_id: string;
   title: string;
   scenario: Scenario;
@@ -47,7 +49,14 @@ export type PublicSurvey = {
   objective: string | null;
   questions: Question[];
   collection_mode: "synthetic";
+  participation?: { kind: "common" | "personal"; notice_ru: string; notice_kk: string };
+  person_name?: string | null;
 };
+
+export type Invitation = { id: string; case_id: string; survey_id: string; link_revision: number; issued: boolean; status: "pending" | "issued" | "expired" | "revoked" | "completed" | "closed"; person_name?: string; person_name_snapshot: string | null; response_id: string | null; survey_title: string; survey_status: string; expires_at: string | null; revoked_at: string | null; completed_at: string | null };
+export type CaseRead = { id: string; case_type: "onboarding" | "exit"; person_name: string; event_date: string; department: string | null; context: string | null; responsible_hr_id: string | null; revision: number; invitations: Invitation[] };
+export type CollectionState = { survey_id: string; collection_kind: "common" | "personal"; response_count: number; invitations: Invitation[] };
+export type NamedResponse = { id: string; survey_id: string; survey_title: string; case_id: string; person_name: string; submitted_at: string; language: "ru" | "kk"; questions: Question[]; answers: Record<string, string | number | string[]> };
 
 export type Auth = { user: { id: string; email: string; is_admin: boolean }; csrf_token: string; demo_mode?: boolean };
 

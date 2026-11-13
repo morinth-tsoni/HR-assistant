@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Integer, JSON, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hr_platform.database import Base
@@ -10,6 +10,7 @@ from hr_platform.database import Base
 
 class Survey(Base):
     __tablename__ = "surveys"
+    __table_args__ = (CheckConstraint("collection_kind IN ('common', 'personal')", name="ck_survey_collection_kind"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     created_by_id: Mapped[str] = mapped_column(
@@ -19,6 +20,8 @@ class Survey(Base):
     scenario: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     template_id: Mapped[str | None] = mapped_column(String(64))
     template_version: Mapped[int | None] = mapped_column(Integer)
+    collection_kind: Mapped[str] = mapped_column(String(16), nullable=False, default="common", server_default="common")
+    participation_notice: Mapped[dict[str, str] | None] = mapped_column(JSON)
     objective: Mapped[str | None] = mapped_column(Text, nullable=True)
     company_context: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)

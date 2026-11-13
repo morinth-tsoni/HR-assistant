@@ -27,6 +27,7 @@ test("HR publishes, employee submits, HR closes and saves an evidence-based demo
   const employee = await browser.newContext({ viewport: { width: 320, height: 780 } });
   const form = await employee.newPage();
   await form.goto(new URL(href!, process.env.HR_E2E_ORIGIN).href);
+  await form.getByRole("button", { name: "Начать заполнение", exact: true }).click();
   const fields = form.getByRole("group").filter({ has: form.getByRole("radio") });
   // Scope by exact published fieldset legends so nested groups cannot cause duplicate selection.
   for (const question of ["1. Я понимаю текущие приоритеты команды.", "2. Когда возникает трудность, я могу получить необходимую помощь.", "3. У меня достаточно времени, чтобы качественно выполнять работу."]) {

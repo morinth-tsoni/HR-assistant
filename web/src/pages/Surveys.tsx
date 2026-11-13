@@ -8,11 +8,13 @@ import type { Survey, Template } from "../api";
 import { useSession, useWorkspaceQuery } from "../app/session";
 import Editor from "../features/surveys/Editor";
 import { directions, listPath } from "../features/surveys/directions";
-import { choiceDraft, historical } from "../features/surveys/rules";
+import CollectionPanel from "../features/surveys/CollectionPanel";
+import { personal, legacyReport } from "../features/surveys/collection-policy";
+import { NamedResponseList } from "./Responses";
 import Report from "../Report";
 import { NavigationGuard } from "../shared/ui/NavigationGuard";
 import { Empty, Failure, Loading, Status } from "../shared/ui/States";
-import { PageHeading, useSurveyOperations } from "./Workspace";
+import { PageHeading } from "./Workspace";
 import styles from "./Workspace.module.css";
 
 type CreateInput = { title: string; scenario: string; template_id: string; objective: string; company_context: string };
@@ -49,25 +51,19 @@ export function NewSurvey() {
 export function SurveyPage() {
   const { id, tab = "overview" } = useParams(); const { t } = useTranslation(); const session = useSession(), navigate = useNavigate();
   const query = useWorkspaceQuery<Survey>(`/surveys/${encodeURIComponent(id!)}`);
-  const [held, setHeld] = useState<Survey | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [reportDirty, setReportDirty] = useState(false);
-  const operations = useSurveyOperations();
+  const [held, setHeld] = useState<Survey | null>(null); const [reportDirty, setReportDirty] = useState(false);
   useEffect(() => { if (query.data) setHeld(query.data); }, [query.data]);
   const reportChanged = useCallback((value: boolean) => { setReportDirty(value); if (value) session.buffers.set(`report:${id}`, true); else session.buffers.delete(`report:${id}`); }, [id, session.buffers]);
   if (!held) return query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : <Loading />;
   const survey = query.data ?? held;
   const destination = listPath(survey.scenario);
   if (!["overview", "questions", "collection", "results", "actions"].includes(tab)) return <Empty title={t("notFound")} description={t("missingCopy")} to={`/surveys/${id}/overview`} action={t("surveyOverview")} />;
-  async function act(action: "publish" | "close" | "demo-responses", confirmation: string) {
-    if (!window.confirm(t(confirmation))) return;
-    try { await operations.mutateAsync({ survey, action }); if (action === "demo-responses") setMessage(t("generated", { count: 12 })); } catch { /* Render mutation error. */ }
-  }
   return <>{tab !== "questions" && <NavigationGuard dirty={reportDirty} onDiscard={() => { session.buffers.delete(`report:${id}`); setReportDirty(false); }} />}<Link className="back-link" to={destination}>{t("backList")}</Link>
     <PageHeading title={survey.title} /><div className={styles.metadata}><Status status={survey.status} /><span>{t("questionCount", { count: survey.questions.length })}</span><span>{t("revision", { revision: survey.revision })}</span></div>
     <nav className={styles.tabs} aria-label={t("surveys")}>{[["overview", "surveyOverview"], ["questions", "questionTab"], ["collection", "collectionTab"], ["results", "resultsTab"], ["actions", "actions"]].map(([path, label]) => <NavLink key={path} to={`/surveys/${id}/${path}`}>{t(label)}</NavLink>)}</nav>
-    {message && <p role="status" className="success-note">{message}</p>}{error && <p className="error" role="alert">{error}</p>}{operations.error && <Failure error={operations.error} />}
-    {tab === "overview" && <section className="panel stack"><h2>{t("objective")}</h2><p>{survey.objective || t("noObjective")}</p><h2>{t("participation")}</h2><p>{t(survey.scenario === "exit" || choiceDraft(survey) ? "unavailableCollection" : "legacyCollection")}</p><div><Link className="button" to={`/surveys/${id}/${survey.status === "draft" ? "questions" : survey.status === "published" ? "collection" : "results"}`}>{t(survey.status === "draft" ? "edit" : survey.status === "published" ? "collectionTab" : "report")}</Link></div></section>}
+    {tab === "overview" && <section className="panel stack"><h2>{t("objective")}</h2><p>{survey.objective || t("noObjective")}</p><h2>{t("participation")}</h2><p>{t(personal(survey) ? "collectPersonal" : "collectCommon")}</p><div><Link className="button" to={`/surveys/${id}/${survey.status === "draft" ? "questions" : survey.status === "published" ? "collection" : "results"}`}>{t(survey.status === "draft" ? "edit" : survey.status === "published" ? "collectionTab" : "report")}</Link></div></section>}
     {tab === "questions" && <Editor survey={held} latest={query.data} />}
-    {tab === "collection" && <section className="panel stack"><h2>{t("collectionTab")}</h2>{survey.status === "draft" ? <><p>{t(survey.scenario === "exit" || choiceDraft(survey) || historical(survey) ? "blockedCollectionCopy" : "draftCollectionCopy")}</p><div><button disabled={operations.isPending || historical(survey) || choiceDraft(survey) || survey.scenario === "exit"} onClick={() => { void act("publish", "publishConfirm"); }}>{t("publish")}</button></div></> : survey.status === "closed" ? <Empty title={t("closed")} description={t("noSignals")} to={`/surveys/${id}/results`} action={t("report")} /> : <><p>{t("legacyCollection")}</p><label>{t("publicLink")}<input readOnly value={`${window.location.origin}/s/${survey.public_token}`} onFocus={(event) => event.target.select()} /></label><div className="actions"><button className="secondary" onClick={() => { setError(""); navigator.clipboard.writeText(`${window.location.origin}/s/${survey.public_token}`).then(() => setMessage(t("copied"))).catch(() => setError(t("copyError"))); }}>{t("copy")}</button><a className="button secondary" href={`/s/${survey.public_token}`} target="_blank" rel="noreferrer">{t("employeeForm")}</a>{session.identity?.demo_mode && <button className="secondary" disabled={operations.isPending} onClick={() => { void act("demo-responses", "generateConfirm"); }}>{t("generate")}</button>}<button disabled={operations.isPending} onClick={() => { void act("close", "closeConfirm"); }}>{t("closeCollection")}</button></div></>}</section>}
-    {(tab === "results" || tab === "actions") && (survey.status !== "closed" ? <Empty title={t("noSignals")} description={t("draftCollectionCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : <div lang="ru"><Report key={`${id}:${tab}`} surveyId={survey.id} auth={session.identity!} onUnauthorized={() => { /* request() notifies the session provider. */ }} onBack={() => navigate(destination)} onDirtyChange={reportChanged} managedNavigation /></div>)}
+    {tab === "collection" && <CollectionPanel survey={survey} />}
+    {(tab === "results" || tab === "actions") && (tab === "actions" && !legacyReport(survey) ? <Empty title={t("actions")} description={t("collectActionsUnavailable")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : personal(survey) ? <NamedResponseList survey={survey} /> : !legacyReport(survey) ? <Empty title={t("collectReportNext")} description={t("collectReportNextCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : survey.status !== "closed" ? <Empty title={t("noSignals")} description={t("draftCollectionCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : <div lang="ru"><Report key={`${id}:${tab}`} surveyId={survey.id} auth={session.identity!} onUnauthorized={() => { /* request() notifies the session provider. */ }} onBack={() => navigate(destination)} onDirtyChange={reportChanged} managedNavigation /></div>)}
   </>;
 }

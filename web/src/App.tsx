@@ -1,25 +1,27 @@
 import { lazy, Suspense, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createBrowserRouter, createMemoryRouter, Navigate, Outlet, useParams } from "react-router";
+import { createBrowserRouter, createMemoryRouter, Navigate, Outlet, useParams, useSearchParams } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { ApiError } from "./api";
 import "./app/i18n";
 import { SessionProvider } from "./app/session";
 import Shell from "./app/Shell";
 import Login from "./pages/Login";
-import { Actions, CaseDetail, Cases, Dashboard, DirectionPage, NotFound, SurveyList } from "./pages/Workspace";
+import { Actions, Dashboard, DirectionPage, NotFound, SurveyList } from "./pages/Workspace";
+import { Cases, CaseDetail, CaseFormPage } from "./pages/Cases";
+import { NamedResponsePage } from "./pages/Responses";
 import Settings from "./pages/Settings";
 import { directions } from "./features/surveys/directions";
 import PublicSurvey from "./PublicSurvey";
-import { Empty, Loading } from "./shared/ui/States";
-import { useTranslation } from "react-i18next";
+import { Loading } from "./shared/ui/States";
 
 const NewSurvey = lazy(() => import("./pages/Surveys").then((module) => ({ default: module.NewSurvey })));
 const SurveyPage = lazy(() => import("./pages/Surveys").then((module) => ({ default: module.SurveyPage })));
 
 function EmployeeRoute() { const { token } = useParams(); return <PublicSurvey key={token} token={token!} />; }
-function PersonalInvite() { const { t } = useTranslation(); return <main className="content public-content"><Empty title={t("unavailableCollection")} description={t("blockedCollectionCopy")} /></main>; }
+function PersonalInvite() { const { token } = useParams(); return <PublicSurvey key={token} token={token!} personal />; }
 function SurveyRoute() { const { id, tab } = useParams(); return tab ? <Suspense fallback={<Loading />}><SurveyPage key={id} /></Suspense> : <Navigate to={`/surveys/${id}/overview`} replace />; }
+function CaseFormRoute() { const { id } = useParams(); const [params] = useSearchParams(); return <CaseFormPage key={id ?? `new:${params.get("scenario") ?? "onboarding"}`} />; }
 export function createAppRouter(entries?: string[]) {
   const routes = [
     { path: "/s/:token", element: <EmployeeRoute /> }, { path: "/i/:token", element: <PersonalInvite /> },
@@ -29,7 +31,7 @@ export function createAppRouter(entries?: string[]) {
         { path: "/", element: <Dashboard /> }, { path: "/surveys", element: <SurveyList /> },
         ...directions.flatMap((direction) => [{ path: direction.path, element: <DirectionPage direction={direction} /> }, { path: `${direction.path}/surveys`, element: <SurveyList direction={direction} /> }, ...(direction.scenario !== "pulse" ? [{ path: `${direction.path}/cases`, element: <Cases direction={direction} /> }] : [])]),
         { path: "/surveys/new", element: <Suspense fallback={<Loading />}><NewSurvey /></Suspense> }, { path: "/surveys/:id/:tab?", element: <SurveyRoute /> },
-        { path: "/cases/:id", element: <CaseDetail /> }, { path: "/actions", element: <Actions /> },
+        { path: "/cases/new", element: <CaseFormRoute /> }, { path: "/cases/:id/edit", element: <CaseFormRoute /> }, { path: "/cases/:id", element: <CaseDetail /> }, { path: "/surveys/:id/responses/:responseId", element: <NamedResponsePage /> }, { path: "/actions", element: <Actions /> },
         { path: "/settings", element: <Navigate to="/settings/company" replace /> }, { path: "/settings/:tab", element: <Settings /> },
         { path: "*", element: <NotFound /> },
       ] },

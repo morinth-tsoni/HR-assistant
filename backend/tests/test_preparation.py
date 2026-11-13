@@ -63,11 +63,11 @@ async def test_edit_move_options_and_publish_delete_use_the_saved_revision(works
         assert (await first.patch(path, json={"expected_revision": 3, "title": "After publish"})).status_code == 409
 
 
-async def test_choice_and_named_catalog_bases_remain_draft_only(workspace):
+async def test_common_choices_publish_and_personal_bases_require_a_case(workspace):
     app, _ = workspace
     async with account(app, "hr@example.test") as client:
         for template in TEMPLATE_CATALOG.values():
             if template.id == "pulse_short":
                 continue
             created = (await client.post("/api/surveys", json={"title": template.title_ru, "scenario": template.scenario, "template_id": template.id})).json()
-            assert (await client.post(f"/api/surveys/{created['id']}/publish", json={"expected_revision": 1})).status_code == 409
+            assert (await client.post(f"/api/surveys/{created['id']}/publish", json={"expected_revision": 1})).status_code == (200 if template.scenario == "pulse" else 409)

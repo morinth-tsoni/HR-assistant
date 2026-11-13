@@ -10,10 +10,11 @@ from hr_platform.database import get_database_session
 from hr_platform.auth.security import new_token
 from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey
+from hr_platform.cases.models import SurveyInvitation
+from hr_platform.surveys.participation import participation_notice
 from hr_platform.surveys.schemas import (
     CURRENT_SCENARIOS,
     ExpectedRevision,
-    QuestionType,
     Scenario,
     SurveyCreate,
     SurveyRead,
@@ -63,6 +64,7 @@ def create_survey(
         created_by_id=context.user.id,
         title=payload.title,
         scenario=payload.scenario.value,
+        collection_kind="common" if payload.scenario == Scenario.PULSE else "personal",
         template_id=template.id if payload.template_id else None,
         template_version=template.version if payload.template_id else None,
         objective=payload.objective,
@@ -159,12 +161,13 @@ def publish_survey(
         raise HTTPException(status_code=409, detail="Survey has changed; review the saved version before publishing")
     if survey.scenario not in CURRENT_SCENARIOS:
         raise HTTPException(status_code=409, detail="Historical scenarios are read-only")
-    if survey.scenario == Scenario.EXIT or any(question["type"] in {QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE} for question in survey.questions):
-        raise HTTPException(status_code=409, detail="This draft requires the upcoming personal invitation/choice collection flow")
+    if survey.collection_kind == "personal" and database.scalar(select(SurveyInvitation.id).where(SurveyInvitation.survey_id == survey.id).limit(1)) is None:
+        raise HTTPException(status_code=409, detail="Attach at least one matching case before publishing a personal survey")
     # Validate the stored questionnaire before freezing it.
     SurveyCreate(title=survey.title, scenario=survey.scenario, questions=survey.questions)
     survey.published_questions = deepcopy(survey.questions)
-    survey.public_token = new_token()
+    survey.participation_notice = participation_notice(survey.collection_kind)
+    survey.public_token = new_token() if survey.collection_kind == "common" else None
     survey.published_at = datetime.now(UTC)
     survey.updated_at = survey.published_at
     survey.status = SurveyStatus.PUBLISHED.value

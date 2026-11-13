@@ -62,7 +62,7 @@ async def test_publish_freezes_questions_and_public_contract_excludes_internal_f
         database.commit()
     form = await public.get(f"/api/public/surveys/{published['public_token']}")
     assert form.status_code == 200
-    assert set(form.json()) == {"title", "objective", "questions", "collection_mode"}
+    assert set(form.json()) == {"title", "objective", "questions", "collection_mode", "participation", "person_name"}
     assert len(form.json()["questions"]) == 3
     assert form.json()["questions"][0]["text_ru"] == QUESTIONS[0]["text_ru"]
     assert form.headers["cache-control"] == "no-store"

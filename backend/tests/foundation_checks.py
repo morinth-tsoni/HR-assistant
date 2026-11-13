@@ -5,7 +5,8 @@ It does not open the user's running database or write HR text into evidence.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
+import time
 from datetime import UTC, date, datetime, timedelta
 import os
 
@@ -53,6 +54,7 @@ def verify_populated_migration(engine, config):
         assert connection.scalar(text("SELECT count(*) FROM hr_users WHERE is_admin")) == 0
         assert connection.scalar(text("SELECT count(*) FROM surveys WHERE revision=1")) == 2
         assert connection.scalar(text("SELECT count(*) FROM survey_responses WHERE invitation_id IS NULL")) == 2
+        assert connection.scalar(text("SELECT count(*) FROM surveys WHERE collection_kind='common' AND participation_notice IS NOT NULL AND public_token LIKE 'old-%'")) == 2
         assert compare_metadata(MigrationContext.configure(connection, opts={"compare_type": True}), Base.metadata) == []
         connection.commit()
         command.downgrade(config, "0004_reports_and_demo")
@@ -133,6 +135,95 @@ def verify_postgres_concurrency(engine):
         assert database.scalar(select(func.count()).select_from(HRUser).where(HRUser.is_admin.is_(True), HRUser.is_active.is_(True))) == 1
 
 
+def verify_personal_concurrency(engine):
+    from hr_platform.auth.security import token_digest
+    from hr_platform.surveys.invitations_router import IssueLink, issue_link
+    from hr_platform.surveys.public_router import accept_personal
+    from hr_platform.surveys.schemas import PublicResponseCreate
+
+    os.environ["SURVEY_COLLECTION_MODE"] = "synthetic"
+    payload = PublicResponseCreate(answers={"text": "Вымышленный конкурентный ответ"}, synthetic_acknowledged=True, language="ru")
+
+    def prepare(name):
+        with Session(engine) as database:
+            questions = [{"id": "text", "type": "text", "text_ru": "Вопрос", "text_kk": "Сұрақ"}]
+            database.add(Survey(id=name, title="Personal concurrency", scenario="onboarding", collection_kind="personal", status="published", created_by_id="old-hr", questions=questions, published_questions=questions))
+            database.add(SurveyCase(id=name, case_type="onboarding", person_name="Вымышленный человек", event_date=date(2026, 11, 13), created_by_id="old-hr"))
+            database.flush()
+            database.add(SurveyInvitation(id=name, case_id=name, survey_id=name, token_hash=token_digest(name), link_revision=1, person_name_snapshot="Вымышленный человек", expires_at=datetime.now(UTC) + timedelta(days=1)))
+            database.commit()
+
+    def submit(name, barrier=None, started=None):
+        with Session(engine) as database:
+            if started:
+                database.execute(text("SELECT set_config('application_name', :name, false)"), {"name": name})
+                started.set()
+            if barrier:
+                barrier.wait(timeout=10)
+            try:
+                accept_personal(name, payload, database)
+                return 201
+            except HTTPException as error:
+                return error.status_code
+
+    prepare("duplicate-send")
+    barrier = Barrier(2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: submit("duplicate-send", barrier), range(2))) == [201, 409]
+    with Session(engine) as database:
+        assert database.scalar(select(func.count()).select_from(SurveyResponse).where(SurveyResponse.invitation_id == "duplicate-send")) == 1
+        assert database.get(SurveyInvitation, "duplicate-send").completed_at is not None
+
+    # Prove the submit really waited on the same row lock, rather than relying on timing.
+    for name, expected in (("close-before-send", 410), ("revoke-before-send", 410), ("rotate-before-send", 404)):
+        prepare(name)
+        with Session(engine) as holder, ThreadPoolExecutor(max_workers=1) as pool:
+            survey = holder.scalar(select(Survey).where(Survey.id == name).with_for_update())
+            invitation = holder.scalar(select(SurveyInvitation).where(SurveyInvitation.id == name).with_for_update())
+            started = Event()
+            future = pool.submit(submit, name, None, started)
+            assert started.wait(timeout=10)
+            deadline = time.monotonic() + 10
+            waiting = False
+            while time.monotonic() < deadline:
+                with engine.connect() as probe:
+                    waiting = bool(probe.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE application_name=:name AND wait_event_type='Lock'"), {"name": name}))
+                if waiting:
+                    break
+                time.sleep(0.02)
+            if name.startswith("close"):
+                survey.status = "closed"
+            elif name.startswith("revoke"):
+                invitation.revoked_at = datetime.now(UTC)
+            else:
+                invitation.token_hash = token_digest("replacement-" + name)
+            holder.commit()
+            assert waiting, "The queued submit did not reach the shared PostgreSQL lock"
+            assert future.result(timeout=10) == expected
+        with Session(engine) as database:
+            assert database.scalar(select(func.count()).select_from(SurveyResponse).where(SurveyResponse.survey_id == name)) == 0
+
+    prepare("concurrent-issue")
+    barrier = Barrier(2)
+
+    def issue(_):
+        with Session(engine) as database:
+            context = AuthenticatedContext(user=database.get(HRUser, "admin-1"), session=database.get(HRSession, "session-1"))
+            barrier.wait(timeout=10)
+            try:
+                return 200, issue_link("concurrent-issue", "concurrent-issue", IssueLink(expected_revision=1), context, database)
+            except HTTPException as error:
+                return error.status_code, None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        issued = list(pool.map(issue, range(2)))
+        assert sorted(code for code, _ in issued) == [200, 409]
+    with Session(engine) as database:
+        saved = database.get(SurveyInvitation, "concurrent-issue")
+        assert saved.link_revision == 2
+        assert saved.token_hash == token_digest(next(result["path"].split("/")[-1] for code, result in issued if code == 200))
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -148,6 +239,7 @@ def run_disposable_postgres_checks():
         verify_populated_migration(engine, Config("alembic.ini"))
         verify_postgres_constraints(engine)
         verify_postgres_concurrency(engine)
+        verify_personal_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL populated migration, constraints and concurrent HR/admin changes passed.")
+    print("PostgreSQL migration, FKs, HR/admin revisions, duplicate submit and close/revoke/rotation races passed.")

@@ -3,12 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App, { createAppRouter, createQueryClient } from "./App";
 import i18n from "./app/i18n";
 import { ApiError } from "./api";
-import type { Auth, Question, Survey, Template } from "./api";
+import type { Auth, CaseRead, Question, Survey, Template } from "./api";
 
 const question: Question = { id: "stable_id", type: "scale", text_ru: "Как дела?", text_kk: "Қалайсыз?", required: true, scale_min: 1, scale_max: 5 };
 const survey: Survey = { id: "survey-1", revision: 1, created_by_id: "user-1", title: "Тестовый опрос", scenario: "pulse", objective: null, company_context: null, status: "draft", questions: [question], created_at: "2026-11-01", updated_at: "2026-11-01", public_token: null, published_at: null, closed_at: null };
 const templates: Template[] = (["onboarding", "pulse", "exit"] as const).map((scenario) => ({ id: `${scenario}_base`, version: 1, scenario, title_ru: `RU ${scenario}`, title_kk: `KZ ${scenario}`, description_ru: `Описание ${scenario}`, description_kk: `Сипаттама ${scenario}`, translations_need_review: true, questions: [question] }));
 let users: { id: string; email: string; is_admin: boolean; is_active: boolean }[];
+let caseRecord: CaseRead;
 let heldPatch: Promise<void> | null;
 let auth: Auth, loggedIn: boolean, items: Survey[], detail: Survey, patchStatus: number, listFailure: boolean, loginUserId: string;
 function response(data: unknown, status = 200) { return { ok: status >= 200 && status < 300, status, json: async () => data } as Response; }
@@ -32,7 +33,14 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/surveys/survey-1?expected_revision=1" && method === "DELETE") { items = []; return response(null, 204); }
   if (path === "/api/surveys/survey-1/publish") { detail = { ...detail, status: "published", public_token: "public-token" }; items = [detail]; return response(detail); }
   if (path === "/api/surveys/survey-1/close") { detail = { ...detail, status: "closed" }; items = [detail]; return response(detail); }
-  if (path === "/api/cases") return response([]);
+  if (path === "/api/surveys/survey-1/collection") return response({survey_id: detail.id, collection_kind: "common", response_count: 0, invitations: []});
+  if (path === "/api/cases/hr-directory") return response([{ id: "user-1", email: "hr@example.com" }]);
+  if (path === "/api/cases/case-1" && method === "GET") return response(caseRecord);
+  if (path === "/api/cases" && method === "GET") return response([]);
+  if ((path === "/api/cases" && method === "POST") || (path === "/api/cases/case-1" && method === "PATCH")) {
+    if (patchStatus !== 200) return response({ detail: "Rejected" }, patchStatus);
+    caseRecord = { ...caseRecord, ...JSON.parse(String(init?.body)), revision: caseRecord.revision + 1 }; return response(caseRecord, method === "POST" ? 201 : 200);
+  }
   if (path === "/api/admin/hr-users" && method === "GET") return response([{ ...auth.user, is_active: true }, ...users]);
   if (path === "/api/admin/hr-users" && method === "POST") { const body = JSON.parse(String(init?.body)); const user = { id: "new-user", email: body.email, is_active: true, is_admin: false }; users.push(user); return response(user, 201); }
   if (path === "/api/admin/hr-users/new-user" && method === "PATCH") { users[0] = { ...users[0], ...JSON.parse(String(init?.body)) }; return response(users[0]); }
@@ -44,6 +52,7 @@ function open(path = "/") { const router = createAppRouter([path]); render(<App 
 beforeEach(async () => {
   loggedIn = true; auth = { user: { id: "user-1", email: "hr@example.com", is_admin: false }, csrf_token: "csrf-value", demo_mode: true }; loginUserId = "user-1";
   heldPatch = null; users = []; items = [survey]; detail = survey; patchStatus = 200; listFailure = false;
+  caseRecord = { id: "case-1", case_type: "onboarding", person_name: "Исходный участник", event_date: "2026-11-13", department: null, context: null, responsible_hr_id: null, revision: 1, invitations: [] };
   fetchMock.mockClear(); vi.stubGlobal("fetch", fetchMock); vi.stubGlobal("scrollTo", vi.fn());
   await i18n.changeLanguage("ru");
 });
@@ -190,7 +199,61 @@ it("администратор создаёт и отключает HR, паро
 it("при недоступном буфере обмена оставляет ссылку для ручного копирования", async () => {
   detail = { ...survey, status: "published", public_token: "public-token" }; vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("unavailable")) } });
   open("/surveys/survey-1/collection"); fireEvent.click(await screen.findByRole("button", { name: "Копировать ссылку" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("скопируйте вручную"); expect((screen.getByLabelText("Ссылка для демонстрации") as HTMLInputElement).value).toContain("/s/public-token");
+  expect(await screen.findByText(/скопируйте вручную/)).toBeTruthy(); expect((screen.getByLabelText("Ссылка для демонстрации") as HTMLInputElement).value).toContain("/s/public-token");
+});
+
+it("создаёт случай после проверки обязательных полей и открывает его историю", async () => {
+  const router = open("/cases/new?scenario=exit");
+  fireEvent.click(await screen.findByRole("button", { name: "Сохранить случай" }));
+  expect(await screen.findByText(/Проверьте обязательные поля/)).toBeTruthy();
+  expect(calls("/api/cases", "POST")).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText("Имя участника"), { target: { value: "Вымышленный уход" } });
+  fireEvent.change(screen.getByLabelText("Дата выхода или ухода"), { target: { value: "2026-11-13" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
+  await screen.findByRole("heading", { name: "Вымышленный уход" });
+  expect(router.state.location.pathname).toBe("/cases/case-1");
+  expect(JSON.parse(String(calls("/api/cases", "POST")[0][1]?.body))).toMatchObject({ case_type: "exit", department: null, synthetic_acknowledged: true });
+  expect(calls("/api/cases", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
+});
+
+it("при конфликте случая сохраняет ввод и не повторяет PATCH", async () => {
+  patchStatus = 409; open("/cases/case-1/edit");
+  const name = await screen.findByLabelText("Имя участника") as HTMLInputElement;
+  fireEvent.change(name, { target: { value: "Мои правки случая" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
+  expect(await screen.findByText(/Случай изменился/)).toBeTruthy();
+  expect(name.value).toBe("Мои правки случая");
+  expect(calls("/api/cases/case-1", "PATCH")).toHaveLength(1);
+  expect(JSON.parse(String(calls("/api/cases/case-1", "PATCH")[0][1]?.body)).expected_revision).toBe(1);
+});
+
+it("вкладка действий нового формата объясняет доступность и ведёт к сбору", async () => {
+  detail = { ...survey, scenario: "onboarding", collection_kind: "personal", status: "published" };
+  open("/surveys/survey-1/actions");
+  expect(await screen.findByText(/План действий для этого формата пока недоступен/)).toBeTruthy();
+  expect(screen.queryByText("Полученные ответы")).toBeNull();
+  expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/responses"))).toBe(false);
+});
+
+it.each([false, true])("после истечения сессии буфер случая остаётся только у своего HR (смена: %s)", async (other) => {
+  patchStatus = 401; const router = open("/cases/new");
+  fireEvent.change(await screen.findByLabelText("Имя участника"), { target: { value: "Незавершённый случай" } });
+  fireEvent.change(screen.getByLabelText("Дата выхода или ухода"), { target: { value: "2026-11-13" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
+  const dialog = await screen.findByRole("dialog");
+  loginUserId = other ? "user-2" : "user-1";
+  fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "hr@example.com" } });
+  fireEvent.change(within(dialog).getByLabelText("Пароль"), { target: { value: "secret" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Войти" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  if (other) {
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    await act(() => router.navigate("/cases/new"));
+    expect((await screen.findByLabelText("Имя участника") as HTMLInputElement).value).toBe("");
+  } else expect((await screen.findByLabelText("Имя участника") as HTMLInputElement).value).toBe("Незавершённый случай");
 });
 
 it("выход ждёт завершения уже отправленного сохранения", async () => {

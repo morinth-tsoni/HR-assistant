@@ -11,6 +11,7 @@ from hr_platform.auth.admin_router import router as admin_router
 from hr_platform.cases.router import router as cases_router
 from hr_platform.auth.security import is_production, validate_security_settings
 from hr_platform.surveys.router import router as surveys_router
+from hr_platform.surveys.invitations_router import router as invitations_router
 from hr_platform.surveys.public_router import router as public_surveys_router
 from hr_platform.surveys.collection import validate_collection_settings
 from hr_platform.surveys.reports_router import router as reports_router
@@ -62,6 +63,7 @@ app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(cases_router)
 app.include_router(surveys_router)
+app.include_router(invitations_router)
 app.include_router(public_surveys_router)
 app.include_router(reports_router)
 

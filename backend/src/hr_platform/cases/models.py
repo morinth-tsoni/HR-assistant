@@ -36,6 +36,7 @@ class SurveyInvitation(Base):
     case_id: Mapped[str] = mapped_column(String(36), ForeignKey("survey_cases.id", ondelete="RESTRICT"), nullable=False, index=True)
     survey_id: Mapped[str] = mapped_column(String(36), ForeignKey("surveys.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash: Mapped[str | None] = mapped_column(String(64))
+    link_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     issued_by_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("hr_users.id", ondelete="RESTRICT"))
     person_name_snapshot: Mapped[str | None] = mapped_column(String(120))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

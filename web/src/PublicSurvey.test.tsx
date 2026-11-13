@@ -13,14 +13,19 @@ const survey = {
 
 let getStatus: number;
 let postStatus: number;
+let personalMode: boolean;
+let detail: string;
+let heldPost: Promise<void> | null;
 const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+  if (init?.method === "POST" && heldPost) await heldPost;
   const status = init?.method === "POST" ? postStatus : getStatus;
-  return { ok: status < 400, status, json: async () => init?.method === "POST" ? { status: "accepted" } : survey } as Response;
+  const data = personalMode ? { ...survey, person_name: "Вымышленный участник", participation: { kind: "personal", notice_ru: "Ответ связан с вами и доступен всем HR", notice_kk: "Жауап барлық HR маманына қолжетімді" } } : survey;
+  return { ok: status < 400, status, json: async () => status >= 400 ? { detail } : init?.method === "POST" ? { status: "accepted" } : data } as Response;
 });
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/s/test-token");
-  getStatus = 200; postStatus = 201;
+  getStatus = 200; postStatus = 201; personalMode = false; detail = "Unavailable"; heldPost = null;
   fetchMock.mockClear(); vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
@@ -28,6 +33,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(
 it("открывает публичную форму без HR-сессии и сохраняет ответы при переключении RU/KZ", async () => {
   render(<App />);
   await screen.findByText(survey.title);
+  fireEvent.click(screen.getByRole("button", { name: "Начать заполнение" }));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/public/surveys/test-token");
   expect(fetchMock.mock.calls[0][1]?.credentials).toBe("omit");
@@ -48,6 +54,7 @@ it("открывает публичную форму без HR-сессии и �
 it("проверяет обязательный ответ и подтверждение синтетических данных до отправки", async () => {
   render(<App />);
   await screen.findByText(survey.title);
+  fireEvent.click(screen.getByRole("button", { name: "Начать заполнение" }));
   fireEvent.click(screen.getByRole("button", { name: "Отправить ответ" }));
   expect(screen.getByRole("alert").textContent).toContain("обязательные");
   fireEvent.click(screen.getByRole("radio", { name: "1" }));
@@ -69,6 +76,7 @@ it("обрабатывает закрытие после загрузки фор
   postStatus = 500;
   render(<App />);
   await screen.findByText(survey.title);
+  fireEvent.click(screen.getByRole("button", { name: "Начать заполнение" }));
   fireEvent.click(screen.getByRole("radio", { name: "2" }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Тестовый ответ" } });
   fireEvent.click(screen.getByRole("checkbox"));
@@ -80,4 +88,38 @@ it("обрабатывает закрытие после загрузки фор
   fireEvent.click(screen.getByRole("button", { name: "Отправить ответ" }));
   expect((await screen.findByRole("alert")).textContent).toContain("закрыт");
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("до старта объясняет именной режим, не загружает HR-сессию и не отправляет cookie", async () => {
+  personalMode = true; window.history.replaceState({}, "", "/i/personal-token");
+  render(<App />);
+  expect(await screen.findByText("Участник: Вымышленный участник")).toBeTruthy();
+  expect(screen.getByText("Ответ связан с вами и доступен всем HR")).toBeTruthy();
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/public/invitations/personal-token");
+  expect(fetchMock.mock.calls[0][1]?.credentials).toBe("omit");
+});
+
+it.each([[409, "invitation_used", "уже отправлен"], [410, "invitation_expired", "истёк"], [410, "invitation_revoked", "отозвал"]])("объясняет состояние персональной ссылки %s/%s на обоих языках", async (status, code, message) => {
+  personalMode = true; getStatus = status; detail = code; window.history.replaceState({}, "", "/i/personal-token");
+  render(<App />);
+  expect((await screen.findByRole("alert")).textContent).toContain(message);
+  fireEvent.click(screen.getByRole("button", { name: "KZ" }));
+  expect(screen.getByRole("alert").textContent).not.toContain(message);
+  expect(screen.queryByRole("button", { name: "Толтыруды бастау" })).toBeNull();
+});
+
+it("повторный клик не создаёт второй запрос, а ошибка фокусирует первый пропущенный вопрос", async () => {
+  let release!: () => void; heldPost = new Promise<void>((resolve) => { release = resolve; });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Начать заполнение" }));
+  const send = screen.getByRole("button", { name: "Отправить ответ" });
+  fireEvent.click(send);
+  expect(document.activeElement).toBe(screen.getByRole("group", { name: "1. Оцените поддержку" }));
+  fireEvent.click(screen.getByRole("radio", { name: "0" })); fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(send); fireEvent.click(send);
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+  release();
+  expect(await screen.findByRole("heading", { name: "Ответ отправлен" })).toBeTruthy();
 });
