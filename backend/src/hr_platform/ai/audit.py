@@ -4,7 +4,7 @@ import json
 import re
 
 from hr_platform.ai.contracts import VERSION, OutputError, validate_result
-from hr_platform.ai.prompts import canonical, fingerprint
+from hr_platform.ai.prompts import canonical, fingerprint, prompt_signature, prompt_version
 from hr_platform.ai.qualification import qualification_cases
 
 
@@ -14,7 +14,7 @@ class AuditError(ValueError):
 
 def audit_reports(paths):
     expected = {case.id: case for case in qualification_cases()}
-    completed, evidence, models, actual_models = {}, [], set(), set()
+    completed, evidence, models, actual_models, obsolete = {}, [], set(), set(), set()
     for path in paths:
         try:
             raw = path.read_bytes()
@@ -32,6 +32,9 @@ def audit_reports(paths):
                 if not entry.get("result"):
                     continue
                 case = expected.get(entry["id"])
+                if case and (entry.get("prompt_version") != prompt_version(case.kind) or entry.get("prompt_signature") != prompt_signature(case.kind)):
+                    obsolete.add(case.id)
+                    continue
                 if case is None or entry["kind"] != case.kind or entry["language"] != case.language or entry["basis"] != case.basis or entry["input_fingerprint"] != fingerprint(case.kind, case.language, case.basis):
                     raise AuditError("input_basis_mismatch")
                 validate_result(case.kind, case.basis, canonical(entry["result"]))
@@ -56,4 +59,4 @@ def audit_reports(paths):
         elif not all(review.get(name) is True for name in fields) or not isinstance(review.get("reviewer"), str) or not review["reviewer"].strip() or not isinstance(review.get("comment"), str) or not review["comment"].strip():
             unreviewed.append(case_id)
     missing = sorted(set(expected) - completed.keys())
-    return {"version": VERSION, "requested_model": next(iter(models)), "actual_model": next(iter(actual_models), None), "expected_count": len(expected), "completed_count": len(completed), "missing": missing, "rejected": sorted(rejected), "unreviewed": sorted(unreviewed), "evidence": evidence, "verdict": "not_qualified" if rejected else "incomplete" if missing or unreviewed else "qualified_for_synthetic_demo", "note": "Checks local evidence consistency and explicit reviews, not report authenticity, billing status, native-speaker acceptance or real-data suitability."}
+    return {"version": VERSION, "prompt_signatures": {kind: prompt_signature(kind) for kind in ("questions", "analysis")}, "requested_model": next(iter(models)), "actual_model": next(iter(actual_models), None), "expected_count": len(expected), "completed_count": len(completed), "missing": missing, "obsolete": sorted(obsolete), "rejected": sorted(rejected), "unreviewed": sorted(unreviewed), "evidence": evidence, "verdict": "not_qualified" if rejected else "incomplete" if missing or unreviewed else "qualified_for_synthetic_demo", "note": "Checks local evidence consistency and explicit reviews, not report authenticity, billing status, native-speaker acceptance or real-data suitability."}

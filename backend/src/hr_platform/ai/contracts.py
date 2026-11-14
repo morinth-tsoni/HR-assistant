@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-VERSION = "qualification-v3"
+VERSION = "qualification-v4"
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
 Label = Annotated[str, Field(min_length=1, max_length=500)]
 Identifier = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")]
@@ -50,14 +50,16 @@ class SourceRef(StrictOutput):
 
 
 class ThemeProposal(StrictOutput):
-    title: Label
-    interpretation: Text
-    kind: Literal["observation", "hypothesis"]
+    title: Annotated[str, Field(min_length=1, max_length=120)]
+    interpretation: Annotated[str, Field(min_length=1, max_length=1800)]
+    # Facts are server metrics / original answers. A model cannot certify its
+    # free-text interpretation as an observation, regardless of its wording.
+    kind: Literal["hypothesis"]
     sources: list[SourceRef] = Field(min_length=1, max_length=100)
 
 
 class ActionProposal(StrictOutput):
-    description: Text
+    description: Annotated[str, Field(min_length=3, max_length=1000)]
     expected_result: Text
     sources: list[SourceRef] = Field(min_length=1, max_length=100)
 

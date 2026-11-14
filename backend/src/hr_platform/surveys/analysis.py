@@ -65,11 +65,14 @@ def calculate_analysis(survey, database, *, date_from=None, date_to=None, visibl
 def checked_themes(themes, snapshot):
     sources = {(item["response_id"], item["question_id"]): item for item in snapshot["evidence"]}
     text_ids = {item["question"]["id"] for item in snapshot["questions"] if item["question"]["type"] == "text"}
+    ready_ids = {item["question"]["id"] for item in snapshot["questions"] if item.get("status") == "ready"}
     result = []
     for theme in themes:
         keys = [(ref.response_id, ref.question_id) for ref in theme.sources]
         if any(key not in sources or sources[key]["state"] != "valid" for key in keys):
             raise HTTPException(status_code=422, detail="Every theme source must be a valid answer in the selected survey and period")
+        if any(question_id not in ready_ids for question_id in theme.metric_sources):
+            raise HTTPException(status_code=422, detail="Every metric source must be ready in the selected survey and period")
         cases = {sources[key]["case_id"] for key in keys if sources[key]["case_id"]}
-        result.append({**theme.model_dump(mode="json"), "source_count": len(keys), "comment_count": sum(key[1] in text_ids for key in keys), "response_count": len({key[0] for key in keys}), "case_count": len(cases) if snapshot["collection_kind"] == "personal" else None})
+        result.append({**theme.model_dump(mode="json"), "source_count": len(keys) + len(theme.metric_sources), "metric_source_count": len(theme.metric_sources), "comment_count": sum(key[1] in text_ids for key in keys), "response_count": len({key[0] for key in keys}), "case_count": len(cases) if keys and snapshot["collection_kind"] == "personal" else None})
     return result

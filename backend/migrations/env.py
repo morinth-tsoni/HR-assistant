@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 from hr_platform.auth import models as auth_models
 from hr_platform.cases import models as case_models
 from hr_platform.actions import models as action_models
+from hr_platform.ai import models as ai_models
 from hr_platform.database import Base
 from hr_platform.surveys import models as survey_models
 from hr_platform.settings import get_active_database_url, is_demo_mode

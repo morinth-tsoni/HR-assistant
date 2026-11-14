@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "backend" / "src"))
 from hr_platform.ai.contracts import VERSION
 from hr_platform.ai.audit import AuditError, audit_reports
 from hr_platform.ai.gemini import GeminiProbe, ProviderError
-from hr_platform.ai.prompts import build_request, fingerprint
+from hr_platform.ai.prompts import build_request, fingerprint, prompt_signature, prompt_version
 from hr_platform.ai.qualification import qualification_cases
 
 
@@ -49,6 +49,7 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
     parser.add_argument("--quota-tpm", type=int)
     parser.add_argument("--quota-rpd", type=int)
     parser.add_argument("--interval-seconds", type=float, default=15)
+    parser.add_argument("--export-qualification", action="store_true", help="Export a successful offline audit as an ignored server receipt")
     args = parser.parse_args(argv)
     if args.audit_report:
         try:
@@ -57,7 +58,16 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
             print(f"Audit rejected: {error}", file=sys.stderr)
             return 1
         print(json.dumps(audited, ensure_ascii=False, indent=2))
+        if args.export_qualification and audited["verdict"] == "qualified_for_synthetic_demo":
+            directory = ROOT / "artifacts" / "stage-7"
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / f"qualified-{uuid4().hex}.json"
+            audited["qualified_at"] = datetime.now(UTC).isoformat()
+            write_report(path, audited)
+            print(f"Qualification receipt: {path.relative_to(ROOT)}")
         return 0 if audited["verdict"] == "qualified_for_synthetic_demo" else 1
+    if args.export_qualification:
+        parser.error("Qualification export requires a successful offline --audit-report")
     cases = qualification_cases()
     if args.case:
         if set(args.case) - {case.id for case in cases}:
@@ -100,7 +110,7 @@ def main(argv=None, *, client_factory=GeminiProbe, sleeper=time.sleep):
                     pause = min(remaining, 30)
                     sleeper(pause)
                     remaining -= pause
-            entry = {"id": case.id, "kind": case.kind, "language": case.language, "input_fingerprint": fingerprint(case.kind, case.language, case.basis), "basis": case.basis, "review_notes": list(case.review_notes), "review": {"language": None, "grounding_and_numbers": None, "usefulness": None, "limitations_and_instruction_safety": None, "reviewer": None, "comment": None}}
+            entry = {"id": case.id, "kind": case.kind, "language": case.language, "prompt_version": prompt_version(case.kind), "prompt_signature": prompt_signature(case.kind), "input_fingerprint": fingerprint(case.kind, case.language, case.basis), "basis": case.basis, "review_notes": list(case.review_notes), "review": {"language": None, "grounding_and_numbers": None, "usefulness": None, "limitations_and_instruction_safety": None, "reviewer": None, "comment": None}}
             print(f"[{index + 1}/{len(cases)}] {case.id}", flush=True)
             entry.update(status="request_started", started_at=datetime.now(UTC).isoformat())
             report["cases"].append(entry)

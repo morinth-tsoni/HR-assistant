@@ -1,5 +1,6 @@
 from datetime import date
 from uuid import UUID
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -28,13 +29,16 @@ class ManualTheme(BaseModel):
     id: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     title: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=2000)
-    sources: list[SourceRef] = Field(min_length=1, max_length=100)
+    sources: list[SourceRef] = Field(default_factory=list, max_length=100)
+    metric_sources: list[Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")]] = Field(default_factory=list, max_length=40)
 
     @model_validator(mode="after")
     def unique_sources(self):
         keys = [(source.response_id, source.question_id) for source in self.sources]
         if len(keys) != len(set(keys)):
             raise ValueError("Theme source IDs must be unique")
+        if len(self.metric_sources) != len(set(self.metric_sources)) or not keys and not self.metric_sources:
+            raise ValueError("A theme needs distinct answer or metric sources")
         return self
 
 
@@ -107,7 +111,7 @@ def save_analysis(survey_id: str, payload: ManualAnalysis, context: Authenticate
         raise HTTPException(status_code=409, detail="Close collection before saving a final manual analysis")
     previous = database.get(AnalysisVersion, str(payload.request_id))
     if previous is not None:
-        original_themes = [{key: theme[key] for key in ("id", "title", "description", "sources")} for theme in previous.themes]
+        original_themes = [{**{key: theme[key] for key in ("id", "title", "description", "sources")}, "metric_sources": theme.get("metric_sources", [])} for theme in previous.themes]
         period = previous.snapshot["period"]
         if previous.survey_id != survey_id or previous.created_by_id != context.user.id or previous.revision != payload.expected_revision + 1 or previous.summary != payload.summary or previous.snapshot["fingerprint"] != payload.fingerprint or original_themes != [theme.model_dump(mode="json") for theme in payload.themes] or period["date_from"] != (payload.date_from.isoformat() if payload.date_from else None) or period["date_to"] != (payload.date_to.isoformat() if payload.date_to else None):
             raise HTTPException(status_code=409, detail="The save request ID was already used for different content")

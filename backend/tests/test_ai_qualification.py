@@ -11,7 +11,7 @@ import pytest
 
 from hr_platform.ai.contracts import OutputError, VERSION, validate_result
 from hr_platform.ai.gemini import GeminiProbe, MAX_RESPONSE_BYTES, NoRedirect, ProviderError
-from hr_platform.ai.prompts import build_request, canonical, fingerprint
+from hr_platform.ai.prompts import build_request, canonical, fingerprint, prompt_version, prompt_signature
 from hr_platform.ai.qualification import qualification_cases
 
 
@@ -51,7 +51,7 @@ def test_full_fixture_matrix_uses_real_arithmetic_and_never_mutates_catalog():
     for case in cases:
         body = build_request(case.kind, case.language, case.basis)
         assert "tools" not in body and "toolConfig" not in body
-        assert VERSION in body["contents"][0]["parts"][0]["text"]
+        assert prompt_version(case.kind) in body["contents"][0]["parts"][0]["text"]
         wire = canonical(body["generationConfig"]["responseJsonSchema"])
         assert '"$ref"' not in wire and '"maxLength"' not in wire and '"pattern"' not in wire
         assert body["generationConfig"]["responseJsonSchema"]["type"] == "object"
@@ -270,7 +270,7 @@ def test_cli_allows_only_single_smoke_case_without_known_tpm(monkeypatch, tmp_pa
 def audit_fixture(cases):
     entries = []
     for case in cases:
-        entries.append({"id": case.id, "kind": case.kind, "language": case.language, "basis": case.basis, "input_fingerprint": fingerprint(case.kind, case.language, case.basis), "result": result_for(case), "actual_model": "gemini-test-001", "review": {"language": True, "grounding_and_numbers": True, "usefulness": True, "limitations_and_instruction_safety": True, "reviewer": "Artificial test fixture only", "comment": "No live quality claim"}})
+        entries.append({"id": case.id, "kind": case.kind, "language": case.language, "prompt_version": prompt_version(case.kind), "prompt_signature": prompt_signature(case.kind), "basis": case.basis, "input_fingerprint": fingerprint(case.kind, case.language, case.basis), "result": result_for(case), "actual_model": "gemini-test-001", "review": {"language": True, "grounding_and_numbers": True, "usefulness": True, "limitations_and_instruction_safety": True, "reviewer": "Artificial test fixture only", "comment": "No live quality claim"}})
     return {"version": VERSION, "requested_model": "gemini-test", "free_project_confirmed_by_operator": True, "declared_quota": {"rpm": 5, "tpm": 250000, "rpd": 20}, "cases": entries}
 
 
@@ -316,3 +316,34 @@ def test_evidence_audit_rejects_mixed_or_changed_evidence(tmp_path, mutation):
     path.write_text(canonical(report), encoding="utf-8")
     with pytest.raises(AuditError):
         audit_reports([path])
+
+
+def test_ai_cannot_label_its_interpretation_as_a_fact():
+    case = sample()
+    data = result_for(case)
+    data["themes"][0]["kind"] = "observation"
+    with pytest.raises(OutputError):
+        validate_result("analysis", case.basis, canonical(data))
+
+
+def test_independent_prompt_change_does_not_invalidate_question_requests(monkeypatch):
+    import hr_platform.ai.prompts as prompts
+    q = sample("questions")
+    a = sample()
+    q_hash, a_hash = fingerprint(q.kind, q.language, q.basis), fingerprint(a.kind, a.language, a.basis)
+    monkeypatch.setattr(prompts, "ANALYSIS_RULES", prompts.ANALYSIS_RULES + "New analysis rule")
+    assert fingerprint(q.kind, q.language, q.basis) == q_hash
+    assert fingerprint(a.kind, a.language, a.basis) != a_hash
+
+
+def test_audit_reuses_only_unchanged_prompt_parts(tmp_path, monkeypatch):
+    import hr_platform.ai.prompts as prompts
+    from hr_platform.ai.audit import audit_reports
+    path = tmp_path / "old.json"
+    path.write_text(canonical(audit_fixture(qualification_cases())), encoding="utf-8")
+    monkeypatch.setattr(prompts, "ANALYSIS_RULES", prompts.ANALYSIS_RULES + " Changed analysis")
+    audited = audit_reports([path])
+    assert audited["completed_count"] == 6 and len(audited["obsolete"]) == 12 and audited["verdict"] == "incomplete"
+    refreshed = tmp_path / "new-analysis.json"
+    refreshed.write_text(canonical(audit_fixture([case for case in qualification_cases() if case.kind == "analysis"])), encoding="utf-8")
+    assert audit_reports([path, refreshed])["verdict"] == "qualified_for_synthetic_demo"

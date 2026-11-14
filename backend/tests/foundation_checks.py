@@ -332,6 +332,67 @@ def verify_action_concurrency(engine):
         assert survey.action_plan[0]["description"] == "Сохранить вымышленную историю"
 
 
+def verify_ai_concurrency(engine):
+    """Real SKIP LOCKED, persisted pacing, fencing and partial uniqueness."""
+    from uuid import uuid4
+    from hr_platform.ai import service as ai_service
+    from hr_platform.ai.gemini import Generation
+    from hr_platform.ai.models import AIJob, AIQueueGate, ACTIVE_STATES
+    from hr_platform.ai.service import JobCreate
+    from hr_platform.ai.settings import AISettings
+    from hr_platform.ai.worker import claim_next, finish
+    from hr_platform.surveys.catalog import TEMPLATE_CATALOG
+    settings = AISettings("gemini-test", "gemini-test-001", "TEST-ONLY")
+    original_settings = ai_service.get_ai_settings
+    ai_service.get_ai_settings = lambda: settings
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    try:
+        with Session(engine) as database:
+            database.add(HRSession(id="ai-session", user_id="old-hr", token_hash="ai-test-token", expires_at=now + timedelta(hours=1)))
+            for key in ("ai-a", "ai-b"):
+                database.add(Survey(id=key, created_by_id="old-hr", title="Synthetic AI lock check", scenario="pulse", objective="Synthetic objective", questions=[q.model_dump(mode="json") for q in TEMPLATE_CATALOG["pulse_workload"].questions]))
+            database.commit()
+            context = AuthenticatedContext(user=database.get(HRUser, "old-hr"), session=database.get(HRSession, "ai-session"))
+            jobs = [ai_service.create_job(key, JobCreate(request_id=uuid4(), kind="questions", language="ru", expected_revision=1), context, database) for key in ("ai-a", "ai-b")]
+        # Lock one queue row independently; the handler must skip it rather
+        # than wait, even though this is the earlier job.
+        with Session(engine) as locked:
+            locked.scalar(select(AIJob).where(AIJob.id == jobs[0]["id"]).with_for_update())
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                second = pool.submit(claim_next, engine, settings, now=now).result(timeout=10)
+            assert second.id == jobs[1]["id"]
+        assert claim_next(engine, settings, now=now + timedelta(seconds=1)) is None
+        barrier = Barrier(2)
+        def claim_competing():
+            barrier.wait(timeout=10)
+            return claim_next(engine, settings, now=now + timedelta(seconds=16))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(claim_competing) for _ in range(2)]
+            claims = [future.result(timeout=15) for future in futures]
+        first = next(row for row in claims if row is not None)
+        assert sum(row is not None for row in claims) == 1 and first.id == jobs[0]["id"]
+        recovered = claim_next(engine, settings, now=now + timedelta(seconds=200))
+        generated = Generation({"suggestions": [], "limitations": ["Artificial concurrency test only"]}, settings.actual_model, {})
+        old = first if recovered.id == first.id else second
+        assert not finish(engine, old, generated=generated, now=now + timedelta(seconds=201))
+        assert finish(engine, recovered, generated=generated, now=now + timedelta(seconds=202))
+        with Session(engine) as database:
+            active = database.scalar(select(AIJob).where(AIJob.state.in_(ACTIVE_STATES)))
+            values = {column.name: getattr(active, column.name) for column in AIJob.__table__.columns}
+            for changes in ({"id": str(uuid4())}, {"id": str(uuid4()), "state": "failed", "attempts": 4}, {"id": str(uuid4()), "state": "failed", "survey_id": "missing"}):
+                try:
+                    with database.begin_nested():
+                        database.add(AIJob(**{**values, **changes}))
+                        database.flush()
+                except IntegrityError:
+                    pass
+                else:
+                    raise AssertionError("AI queue constraint accepted invalid data")
+            assert database.get(AIQueueGate, 1).next_request_at is not None
+    finally:
+        ai_service.get_ai_settings = original_settings
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -350,6 +411,7 @@ def run_disposable_postgres_checks():
         verify_personal_concurrency(engine)
         verify_analysis_concurrency(engine)
         verify_action_concurrency(engine)
+        verify_ai_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL migrations/FKs, collection/review races, action revisions/idempotency and legacy/global action race passed.")
+    print("PostgreSQL migrations/FKs, collection/review/action races and AI queue SKIP LOCKED/pacing/fencing/uniqueness passed.")

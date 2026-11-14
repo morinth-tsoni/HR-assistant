@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import "./i18n";
+import "../ai/i18n";
 import { useWorkspaceQuery } from "../../app/session";
 import { Empty, Failure, Loading } from "../../shared/ui/States";
 import type { ActionFields, ActionPage, ActionSource, HRAction } from "./types";
@@ -8,7 +9,7 @@ import { newActionPath, statusKey } from "./types";
 
 export function actionTime(value: string, kk: boolean) { return new Intl.DateTimeFormat(kk ? "kk-KZ" : "ru-RU", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(value)) + " UTC"; }
 export function SourceCard({ source }: { source: ActionSource }) {
-  const { t } = useTranslation(); return <section className="panel stack action-source"><h2>{t("acSource")}</h2><span className="badge">{t(source.source_kind === "response" ? "acResponse" : source.source_kind === "theme" ? "acTheme" : "acSurvey")}</span><strong>{source.source_snapshot.survey_title}</strong>{source.source_snapshot.person_name && <p>{source.source_snapshot.person_name}</p>}{source.source_snapshot.theme_title && <p>{source.source_snapshot.theme_title} · {t("acVersion")} {source.source_snapshot.analysis_revision}</p>}<div><Link to={source.source_url}>{t("acOpenSource")} →</Link></div></section>;
+  const { t } = useTranslation(); return <section className="panel stack action-source"><h2>{t("acSource")}</h2><span className="badge">{t(source.source_kind === "response" ? "acResponse" : source.source_kind === "theme" ? "acTheme" : "acSurvey")}</span>{source.source_snapshot.ai_proposal && <p className="notice">{t("aiAction")} · {source.source_snapshot.ai_proposal.model}. {t("aiCopy")}</p>}<strong>{source.source_snapshot.survey_title}</strong>{source.source_snapshot.person_name && <p>{source.source_snapshot.person_name}</p>}{source.source_snapshot.theme_title && <p>{source.source_snapshot.theme_title} · {t("acVersion")} {source.source_snapshot.analysis_revision}</p>}<div><Link to={source.source_url}>{t("acOpenSource")} →</Link></div></section>;
 }
 export function FieldSummary({ value }: { value: ActionFields }) {
   const { t } = useTranslation(); return <div className="stack"><p className="source-value">{value.description}</p><p>{t("acStatus")}: {t(statusKey[value.status])} · {t("acOwner")}: {value.owner || t("acNoOwner")} · {t("acDue")}: {value.due_date || t("acNoDue")}</p>{value.expected_result && <p className="source-value">{t("acExpected")}: {value.expected_result}</p>}<p>{t("acEffect")}: {t(value.effect_state === "observed" ? "acObserved" : "acNotAssessed")}</p>{value.observed_result && <p className="source-value">{value.observed_result}</p>}{value.status === "cancelled" && <p className="source-value">{t("acCancelNote")}: {value.cancellation_note}</p>}</div>;

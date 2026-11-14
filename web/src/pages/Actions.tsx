@@ -31,13 +31,15 @@ type Draft = { value: ActionFields; requestId: string; expectedRevision: number 
 const empty: ActionFields = { description: "", owner: null, due_date: null, status: "planned", expected_result: "", effect_state: "not_assessed", observed_result: "", cancellation_note: "" };
 function ActionForm({ initial, source }: { initial?: HRAction; source: ActionSource }) {
   const { t, i18n } = useTranslation(); const session = useSession(), client = useQueryClient(), navigate = useNavigate(), owner = session.identity!.user.id;
+  const proposed = source.source_snapshot.ai_proposal;
+  const initialFields = initial ? fields(initial) : proposed ? { ...empty, description: proposed.description, expected_result: proposed.expected_result } : empty;
   const bufferKey = `action-form:${owner}:${initial?.id ?? sourceQuery(source).toString()}`;
-  const [draft, setDraft] = useState<Draft>(() => (session.buffers.get(bufferKey) as { draft: Draft } | undefined)?.draft ?? { value: initial ? fields(initial) : empty, expectedRevision: initial?.revision ?? 0, requestId: crypto.randomUUID() });
-  const [baseline, setBaseline] = useState(() => JSON.stringify(initial ? fields(initial) : empty)), [errors, setErrors] = useState<string[]>([]), [saved, setSaved] = useState(false), [uncertain, setUncertain] = useState(false), [created, setCreated] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(() => (session.buffers.get(bufferKey) as { draft: Draft } | undefined)?.draft ?? { value: initialFields, expectedRevision: initial?.revision ?? 0, requestId: crypto.randomUUID() });
+  const [baseline, setBaseline] = useState(() => JSON.stringify(initialFields)), [errors, setErrors] = useState<string[]>([]), [saved, setSaved] = useState(false), [uncertain, setUncertain] = useState(false), [created, setCreated] = useState<string | null>(null);
   const value = draft.value, dirty = JSON.stringify(value) !== baseline;
   const mutation = useMutation({ mutationFn: () => {
     if (!session.auth) throw new ApiError(401, "Authentication required");
-    const input = { ...value, request_id: draft.requestId, ...(initial ? { expected_revision: draft.expectedRevision } : Object.fromEntries(sourceQuery(source))) };
+    const input = { ...value, request_id: draft.requestId, ...(initial ? { expected_revision: draft.expectedRevision } : { ...Object.fromEntries(sourceQuery(source)), ...(source.ai_job_id ? { ai_action_index: source.ai_action_index } : {}) }) };
     return request<HRAction>(`/actions${initial ? "/" + initial.id : ""}`, { method: initial ? "PATCH" : "POST", csrf: session.auth.csrf_token, body: input });
   }, onSuccess: (action) => { if (client.getQueryData<Auth | null>(["session"])?.user.id !== owner) return; setUncertain(false); setSaved(true); session.buffers.delete(bufferKey); setDraft({ value: fields(action), expectedRevision: action.revision, requestId: crypto.randomUUID() }); setBaseline(JSON.stringify(fields(action))); client.setQueryData(["workspace", owner, `/actions/${action.id}`], action); void client.invalidateQueries({ queryKey: ["workspace", owner] }); if (!initial) setCreated(action.id); }, onError: (error) => { setUncertain(!(error instanceof ApiError) || error.status >= 500); if (initial) void client.invalidateQueries({ queryKey: ["workspace", owner, `/actions/${initial.id}`] }); } });
   useEffect(() => { if ((dirty || mutation.isPending) && !created) session.buffers.set(bufferKey, { draft, inFlight: mutation.isPending }); else session.buffers.delete(bufferKey); }, [dirty, draft, mutation.isPending, created, bufferKey, session.buffers]);

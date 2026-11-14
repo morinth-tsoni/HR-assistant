@@ -1,0 +1,34 @@
+# Explicit overlay for the isolated synthetic demo, after live qualification.
+# Use with compose.demo.yaml and the local server secret env file.
+services:
+  api:
+    environment: &ai_environment
+      AI_ENABLED: "true"
+      AI_FREE_PROJECT_CONFIRMED: "true"
+      AI_MODEL: ${AI_MODEL:?Set the explicitly qualified free model}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set the server-side key locally}
+      AI_QUALIFICATION_FILE: /run/ai-qualified.json
+    volumes: &ai_volumes
+      - type: bind
+        source: ${AI_QUALIFICATION_FILE:?Set the local successful qualification receipt}
+        target: /run/ai-qualified.json
+        read_only: true
+  ai-worker:
+    build: ./backend
+    environment:
+      <<: *ai_environment
+      APP_ENV: development
+      APP_DATA_MODE: demo
+      SURVEY_COLLECTION_MODE: synthetic
+      DATABASE_URL: ${DATABASE_URL:?Set the standard reference using .env.example}
+      DEMO_DATABASE_URL: ${DEMO_DATABASE_URL:-postgresql+psycopg://hr_demo:local-demo-only@db:5432/hr_platform_demo}
+    volumes: *ai_volumes
+    command: ["python", "-m", "hr_platform.ai.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

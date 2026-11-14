@@ -205,3 +205,25 @@ details summary { cursor:pointer; color:var(--primary); padding:6px 0; }
 [id^="theme-"] { scroll-margin-top:24px; }
 .action-form > p, .action-form .notice, .action-list > p { margin-block:0; }
 @media(max-width:800px) { .action-card h3 { flex:0 1 auto; } }
+
+/* AI proposals retain the shared surface/status palette and stack on phones. */
+.ai-panel { min-width: 0; }
+.ai-panel > .actions { align-items: end; flex-wrap: wrap; }
+.ai-panel > .actions label { min-width: 10rem; }
+.ai-panel label { min-width: 0; }
+.ai-panel select { width: 100%; min-width: 0; max-width: 100%; }
+.ai-proposal { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-width: 0; }
+.ai-proposal h4 { margin: 0; }
+.ai-comparison { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.ai-comparison > div { min-width: 0; overflow-wrap: anywhere; }
+.ai-comparison p { white-space: pre-wrap; }
+.ai-sources { overflow-wrap: anywhere; }
+.ai-sources summary { cursor: pointer; }
+.ai-sources li { padding-block: .5rem; }
+.ai-panel .badge { width: fit-content; }
+@media (max-width: 700px) { .ai-comparison { grid-template-columns: minmax(0, 1fr); } .ai-panel > .actions > button { width: 100%; } }
+
+.analysis-workspace { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.analysis-workspace > * { min-width: 0; }
+#manual-analysis-summary { scroll-margin-block: 1rem; }
+@media (min-width: 1120px) { .analysis-workspace:has(> .ai-panel) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }

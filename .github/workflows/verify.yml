@@ -28,6 +28,8 @@ jobs:
           uv sync --project backend --locked
           npm --prefix web ci
           npm --prefix web exec -- playwright install --with-deps chromium
+      - name: Verify documentation and implementation plan
+        run: backend/.venv/bin/python scripts/verify_docs.py
       - name: Verify clean delivery and recovery
         run: backend/.venv/bin/python scripts/verify_delivery.py --build-no-cache
       - name: Verify connected product prototype
@@ -47,6 +49,7 @@ jobs:
             artifacts/stage-4/**
             artifacts/stage-5/**
             artifacts/stage-6/**
+            artifacts/stage-7/*.png
             artifacts/palette-result.json
           if-no-files-found: ignore
           retention-days: 7

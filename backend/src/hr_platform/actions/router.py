@@ -53,15 +53,17 @@ def add_action(payload: ActionCreate, context: AuthenticatedContext = Depends(re
 
 
 @router.get("/source")
-def source_preview(survey_id: str, source_kind: Literal["survey", "response", "theme"], response_id: str | None = None, analysis_version_id: str | None = None, theme_id: str | None = None, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)):
+def source_preview(survey_id: str, source_kind: Literal["survey", "response", "theme"], response_id: str | None = None, analysis_version_id: str | None = None, theme_id: str | None = None, ai_job_id: str | None = None, ai_action_index: int | None = None, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)):
     from pydantic import ValidationError
     try:
-        payload = ActionSource(survey_id=survey_id, source_kind=source_kind, response_id=response_id, analysis_version_id=analysis_version_id, theme_id=theme_id)
+        payload = ActionSource(survey_id=survey_id, source_kind=source_kind, response_id=response_id, analysis_version_id=analysis_version_id, theme_id=theme_id, ai_job_id=ai_job_id, ai_action_index=ai_action_index)
     except ValidationError:
         raise HTTPException(status_code=422, detail="Invalid action source") from None
     survey = get_company_survey(survey_id, database, lock=True)
     snapshot, case_id = check_source(payload, survey, database)
     path = f"/surveys/{survey.id}/responses/{response_id}" if source_kind == "response" else f"/surveys/{survey.id}/results?version={snapshot['analysis_revision']}#theme-{theme_id}" if source_kind == "theme" else f"/surveys/{survey.id}/results"
+    if ai_job_id:
+        path += f"?ai_job={ai_job_id}"
     return {**payload.model_dump(), "case_id": case_id, "source_snapshot": snapshot, "source_url": path}
 
 

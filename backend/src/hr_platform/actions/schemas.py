@@ -41,12 +41,16 @@ class ActionSource(BaseModel):
     response_id: str | None = Field(default=None, min_length=1, max_length=36)
     analysis_version_id: str | None = Field(default=None, min_length=1, max_length=36)
     theme_id: str | None = Field(default=None, min_length=1, max_length=64)
+    ai_job_id: str | None = Field(default=None, min_length=1, max_length=36)
+    ai_action_index: int | None = Field(default=None, ge=0, le=19, strict=True)
 
     @model_validator(mode="after")
     def correct_source_shape(self):
         valid = self.source_kind == "survey" and not any((self.response_id, self.analysis_version_id, self.theme_id)) or self.source_kind == "response" and self.response_id and not any((self.analysis_version_id, self.theme_id)) or self.source_kind == "theme" and self.analysis_version_id and self.theme_id and not self.response_id
         if not valid:
             raise ValueError("Choose exactly one source belonging to the survey")
+        if (self.ai_job_id is None) != (self.ai_action_index is None) or self.ai_job_id and self.source_kind != "survey":
+            raise ValueError("AI proposals require a survey source and both job/index")
         return self
 
 

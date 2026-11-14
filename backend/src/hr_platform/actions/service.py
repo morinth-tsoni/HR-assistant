@@ -16,7 +16,11 @@ from hr_platform.surveys.router import get_company_survey
 
 
 def command_hash(payload):
-    return hashlib.sha256(json.dumps(payload.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    data = payload.model_dump(mode="json")
+    if data.get("ai_job_id") is None:
+        data.pop("ai_job_id", None)
+        data.pop("ai_action_index", None)
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
 def overdue(action, today=None):
@@ -34,7 +38,10 @@ def serialize_action(action, database, today=None):
     version = database.get(AnalysisVersion, action.analysis_version_id) if action.analysis_version_id else None
     path = f"/surveys/{action.survey_id}/responses/{action.response_id}" if action.source_kind == "response" else f"/surveys/{action.survey_id}/results?version={version.revision}#theme-{action.theme_id}" if version else f"/surveys/{action.survey_id}/results"
     author = database.get(HRUser, action.updated_by_id) if action.updated_by_id else None
-    return {**action_snapshot(action), "scenario": survey.scenario, "survey_title": survey.title, "source_url": path, "overdue": overdue(action, today), "as_of_date": today.isoformat(), "updated_by": author.email if author else None, "read_only": action.removed_at is not None}
+    ai = action.source_snapshot.get("ai_proposal")
+    if ai:
+        path = f"/surveys/{action.survey_id}/results?ai_job={ai['job_id']}"
+    return {**action_snapshot(action), "ai_job_id": ai["job_id"] if ai else None, "ai_action_index": ai["action_index"] if ai else None, "scenario": survey.scenario, "survey_title": survey.title, "source_url": path, "overdue": overdue(action, today), "as_of_date": today.isoformat(), "updated_by": author.email if author else None, "read_only": action.removed_at is not None}
 
 
 def add_event(action, database, context, kind, payload=None):
@@ -60,6 +67,19 @@ def check_source(payload, survey, database):
     if payload.source_kind == "survey":
         if survey.status != "closed":
             raise HTTPException(status_code=409, detail="A survey-level action requires closed collection")
+        if getattr(payload, "ai_job_id", None):
+            from hr_platform.ai.models import AIJob
+            from hr_platform.ai.service import public_result, source_current
+            from hr_platform.database import require_demo_database
+            require_demo_database(database)
+            job = database.get(AIJob, payload.ai_job_id)
+            if not job or job.survey_id != survey.id or job.kind != "analysis" or job.state != "succeeded" or not source_current(job, survey, database):
+                raise HTTPException(409, "AI proposal is missing or stale")
+            proposals = public_result(job)["suggested_actions"]
+            if payload.ai_action_index >= len(proposals):
+                raise HTTPException(422, "Unknown AI action proposal")
+            proposal = proposals[payload.ai_action_index]
+            source["ai_proposal"] = {"job_id": job.id, "action_index": payload.ai_action_index, "model": job.actual_model, "prompt_version": job.prompt_version, "input_fingerprint": job.input_fingerprint, "description": proposal["description"], "expected_result": proposal["expected_result"], "sources": proposal["sources"], "snapshot": job.snapshot}
     elif payload.source_kind == "response":
         if survey.collection_kind != "personal" or survey.status not in {"published", "closed"}:
             raise HTTPException(status_code=409, detail="Early actions require a completed named response")

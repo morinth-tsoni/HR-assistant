@@ -3,10 +3,11 @@ import { useBlocker } from "react-router";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 
-export function NavigationGuard({ dirty, onDiscard, saving = false, onSave, includeSearch = false }: { dirty: boolean; onDiscard?: () => void; saving?: boolean; onSave?: () => Promise<boolean>; includeSearch?: boolean }) {
+export function NavigationGuard({ dirty, onDiscard, saving = false, onSave, includeSearch = false, ignoreSearchParams = [] }: { dirty: boolean; onDiscard?: () => void; saving?: boolean; onSave?: () => Promise<boolean>; includeSearch?: boolean; ignoreSearchParams?: string[] }) {
   const { t } = useTranslation();
   const [waiting, setWaiting] = useState(false);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || includeSearch && currentLocation.search !== nextLocation.search));
+  const normalized = (search: string) => { const params = new URLSearchParams(search); ignoreSearchParams.forEach((key) => params.delete(key)); params.sort(); return params.toString(); };
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || includeSearch && normalized(currentLocation.search) !== normalized(nextLocation.search)));
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
