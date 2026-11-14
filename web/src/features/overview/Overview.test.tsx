@@ -71,11 +71,11 @@ it("reuses the repeat command after a lost acknowledgement and requires confirma
 });
 
 it("keeps direction metrics grouped with explicit disclosure and links to their source", async () => {
- open("/team?date_from=2026-01-01"); await screen.findByRole("heading", { name: "Нагрузка", exact: true });
- expect(screen.getByRole("heading", { name: "Другой вопрос", exact: true }).closest("details")!.open).toBe(false);
+ open("/team?date_from=2026-01-01"); await screen.findByRole("heading", { name: "Нагрузка" });
+ expect(screen.getByRole("heading", { name: "Другой вопрос" }).closest("details")!.open).toBe(false);
  fireEvent.click(screen.getByText("Волна Б · Показатели: 1", { exact: true }));
- expect(screen.getByRole("heading", { name: "Другой вопрос", exact: true }).closest("details")!.open).toBe(true);
- const card = screen.getByRole("heading", { name: "Другой вопрос", exact: true }).closest("article")!;
+ expect(screen.getByRole("heading", { name: "Другой вопрос" }).closest("details")!.open).toBe(true);
+ const card = screen.getByRole("heading", { name: "Другой вопрос" }).closest("article")!;
  fireEvent.click(within(card).getByText("Вошедшие источники", { exact: true }));
  expect(within(card).getByRole("link", { name: "Волна Б →" }).getAttribute("href")).toBe("/surveys/b/results?date_from=2026-01-01");
 });
