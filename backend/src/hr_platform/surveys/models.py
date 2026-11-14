@@ -8,6 +8,17 @@ from sqlalchemy.orm import Mapped, mapped_column
 from hr_platform.database import Base
 
 
+class SurveySeries(Base):
+    __tablename__ = "survey_series"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    scenario: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    baseline: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_by_id: Mapped[str] = mapped_column(String(36), ForeignKey("hr_users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+
+
 class Survey(Base):
     __tablename__ = "surveys"
     __table_args__ = (CheckConstraint("collection_kind IN ('common', 'personal')", name="ck_survey_collection_kind"),)
@@ -20,6 +31,9 @@ class Survey(Base):
     scenario: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     template_id: Mapped[str | None] = mapped_column(String(64))
     template_version: Mapped[int | None] = mapped_column(Integer)
+    series_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("survey_series.id", ondelete="RESTRICT"), index=True)
+    repeated_from_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("surveys.id", ondelete="RESTRICT"), index=True)
+    repeat_command_hash: Mapped[str | None] = mapped_column(String(64))
     collection_kind: Mapped[str] = mapped_column(String(16), nullable=False, default="common", server_default="common")
     participation_notice: Mapped[dict[str, str] | None] = mapped_column(JSON)
     objective: Mapped[str | None] = mapped_column(Text, nullable=True)

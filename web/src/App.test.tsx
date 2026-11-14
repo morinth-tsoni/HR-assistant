@@ -18,6 +18,12 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/auth/me") return response(loggedIn ? auth : { detail: "Authentication required" }, loggedIn ? 200 : 401);
   if (path === "/api/auth/login") { loggedIn = true; auth = { ...auth, user: { ...auth.user, id: loginUserId } }; return response(auth); }
   if (path === "/api/auth/logout") { loggedIn = false; return response(null); }
+  if (path.startsWith("/api/overview")) {
+    if (listFailure) return response({ detail: "List failure" }, 400);
+    const directions = (["onboarding", "pulse", "exit"] as const).map((scenario) => ({ scenario, response_count: scenario === "pulse" ? 17 : 0, case_count: scenario === "pulse" ? null : 0, active_count: items.filter((s) => s.scenario === scenario && s.status === "published").length, metrics: [], themes: [], surveys: items.filter((s) => s.scenario === scenario) }));
+    const meta = { period: { date_from: null, date_to: null, timezone: "UTC" }, generated_at: "2026-11-14T00:00:00Z", method_version: "demo-v1", minimum_group_size: 5 };
+    return response({ ...meta, directions, signals: [], signals_total: 0, actions: [], actions_total: 0, work: items.map((s) => ({ ...s, href: `/surveys/${s.id}/questions` })), work_total: items.length });
+  }
   if (path === "/api/surveys/templates") return response(templates);
   if (path === "/api/surveys" && method === "GET") return response(listFailure ? { detail: "List failure" } : items, listFailure ? 400 : 200);
   if (path === "/api/surveys" && method === "POST") { detail = { ...survey, ...JSON.parse(String(init?.body)) }; items = [detail]; return response(detail, 201); }

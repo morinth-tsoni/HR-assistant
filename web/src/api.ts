@@ -24,6 +24,8 @@ export type Template = {
 };
 
 export type Survey = {
+  series_id?: string | null;
+  repeated_from_id?: string | null;
   id: string;
   revision: number;
   template_id?: string | null;

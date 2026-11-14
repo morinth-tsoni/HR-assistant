@@ -131,6 +131,8 @@ class SurveyRead(BaseModel):
     revision: int
     template_id: str | None = None
     template_version: int | None = None
+    series_id: str | None = None
+    repeated_from_id: str | None = None
     collection_kind: Literal["common", "personal"]
     participation_notice: dict[str, str] | None
     title: str

@@ -10,6 +10,7 @@ import Editor from "../features/surveys/Editor";
 import { directions, listPath } from "../features/surveys/directions";
 import CollectionPanel from "../features/surveys/CollectionPanel";
 import { personal } from "../features/surveys/collection-policy";
+import { SeriesCheck, SeriesPanel } from "../features/overview/SeriesPanel";
 import AnalysisPanel from "../features/reports/AnalysisPanel";
 import { ActionSection } from "../features/actions/ActionUI";
 import { NavigationGuard } from "../shared/ui/NavigationGuard";
@@ -60,8 +61,10 @@ export function SurveyPage() {
   if (!["overview", "questions", "collection", "results", "actions"].includes(tab)) return <Empty title={t("notFound")} description={t("missingCopy")} to={`/surveys/${id}/overview`} action={t("surveyOverview")} />;
   return <>{tab !== "questions" && <NavigationGuard includeSearch ignoreSearchParams={["ai_job"]} dirty={analysisDirty} onDiscard={() => { session.buffers.delete(`report:${id}`); for (const key of session.buffers.keys()) if (key.startsWith(`analysis:${session.identity!.user.id}:${id}:`)) session.buffers.delete(key); setAnalysisDirty(false); }} />}<Link className="back-link" to={destination}>{t("backList")}</Link>
     <PageHeading title={survey.title} /><div className={styles.metadata}><Status status={survey.status} /><span>{t("questionCount", { count: survey.questions.length })}</span><span>{t("revision", { revision: survey.revision })}</span></div>
+    {survey.series_id && survey.status === "draft" && tab !== "overview" && <SeriesCheck survey={survey} />}
     <nav className={styles.tabs} aria-label={t("surveys")}>{[["overview", "surveyOverview"], ["questions", "questionTab"], ["collection", "collectionTab"], ["results", "resultsTab"], ["actions", "actions"]].map(([path, label]) => <NavLink key={path} to={`/surveys/${id}/${path}`}>{t(label)}</NavLink>)}</nav>
     {tab === "overview" && <section className="panel stack"><h2>{t("objective")}</h2><p>{survey.objective || t("noObjective")}</p><h2>{t("participation")}</h2><p>{t(personal(survey) ? "collectPersonal" : "collectCommon")}</p><div><Link className="button" to={`/surveys/${id}/${survey.status === "draft" ? "questions" : survey.status === "published" ? "collection" : "results"}`}>{t(survey.status === "draft" ? "edit" : survey.status === "published" ? "collectionTab" : "report")}</Link></div></section>}
+    {tab === "overview" && <SeriesPanel key={survey.id} survey={survey} />}
     {tab === "questions" && <Editor survey={held} latest={query.data} />}
     {tab === "collection" && <CollectionPanel survey={survey} />}
     {tab === "results" && (survey.status === "draft" ? <Empty title={t("noSignals")} description={t("draftCollectionCopy")} to={`/surveys/${id}/collection`} action={t("collectionTab")} /> : <AnalysisPanel survey={survey} onDirtyChange={analysisChanged} />)}

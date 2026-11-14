@@ -18,6 +18,8 @@ from hr_platform.surveys.reports_router import router as reports_router
 from hr_platform.surveys.analysis_router import router as analysis_router
 from hr_platform.actions.router import router as actions_router
 from hr_platform.ai.router import router as ai_router
+from hr_platform.surveys.series import router as series_router
+from hr_platform.surveys.overview import router as overview_router
 from hr_platform.database import get_database_engine, validate_database_mode
 from hr_platform.settings import get_data_mode
 from sqlalchemy.orm import Session
@@ -72,6 +74,8 @@ app.include_router(reports_router)
 app.include_router(analysis_router)
 app.include_router(actions_router)
 app.include_router(ai_router)
+app.include_router(series_router)
+app.include_router(overview_router)
 
 
 @app.get("/api/health", tags=["health"])

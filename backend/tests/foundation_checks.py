@@ -393,6 +393,33 @@ def verify_ai_concurrency(engine):
         ai_service.get_ai_settings = original_settings
 
 
+def verify_series_concurrency(engine):
+    from uuid import uuid4
+    from hr_platform.surveys.models import SurveySeries
+    from hr_platform.surveys.series import RepeatCreate, repeat_survey
+    from hr_platform.surveys.catalog import TEMPLATE_CATALOG
+    with Session(engine) as database:
+        questions = [q.model_dump(mode="json") for q in TEMPLATE_CATALOG["pulse_workload"].questions]
+        database.add(Survey(id="series-root", created_by_id="old-hr", title="Synthetic series", scenario="pulse", status="closed", questions=questions, published_questions=questions))
+        database.add(HRSession(id="series-session", user_id="old-hr", token_hash="series-session-token", expires_at=datetime.now(UTC) + timedelta(hours=1)))
+        database.commit()
+    one = RepeatCreate(request_id=uuid4(), expected_revision=1, title="First repeat")
+    two = RepeatCreate(request_id=uuid4(), expected_revision=1, title="Second repeat")
+    barrier = Barrier(3)
+    def create(payload):
+        with Session(engine) as database:
+            context = AuthenticatedContext(user=database.get(HRUser, "old-hr"), session=database.get(HRSession, "series-session"))
+            barrier.wait(timeout=10)
+            return repeat_survey("series-root", payload, context, database)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(create, [one, one, two]))
+    assert results[0].id == results[1].id and results[0].id != results[2].id
+    assert len({r.series_id for r in results}) == 1
+    with Session(engine) as database:
+        assert database.scalar(select(func.count()).select_from(SurveySeries)) == 1
+        assert database.scalar(select(func.count()).select_from(Survey).where(Survey.series_id == results[0].series_id)) == 3
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -412,6 +439,7 @@ def run_disposable_postgres_checks():
         verify_analysis_concurrency(engine)
         verify_action_concurrency(engine)
         verify_ai_concurrency(engine)
+        verify_series_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL migrations/FKs, collection/review/action races and AI queue SKIP LOCKED/pacing/fencing/uniqueness passed.")
+    print("PostgreSQL migrations/FKs, collection/review/action races AI queue SKIP LOCKED/pacing/fencing/uniqueness and concurrent idempotent series repeats passed.")

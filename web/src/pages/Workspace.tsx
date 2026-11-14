@@ -19,18 +19,7 @@ export function PageHeading({ title, copy, create }: { title: string; copy?: str
 export function DirectionTabs({ direction }: { direction: Direction }) {
   const { t } = useTranslation(); return <nav className={styles.tabs} aria-label={t(direction.name)}><NavLink to={direction.path} end>{t("directionOverview")}</NavLink>{direction.scenario !== "pulse" && <NavLink to={`${direction.path}/cases`}>{t("cases")}</NavLink>}<NavLink to={`${direction.path}/surveys`}>{t("surveys")}</NavLink></nav>;
 }
-export function Dashboard() {
-  const { t } = useTranslation(); const query = useWorkspaceQuery<Survey[]>("/surveys");
-  return <><PageHeading title={t("overviewTitle")} copy={t("overviewCopy")} create="/surveys/new" />{query.isPending ? <Loading /> : query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : <>
-    <p className={styles.period}>{t("allTime")}</p><div className={styles.directions}>{directions.map((direction, index) => { const surveys = query.data.filter((item) => item.scenario === direction.scenario); return <section className={`${styles.direction} tone-${direction.color}`} key={direction.scenario}><div className={styles.directionTop}><span className={styles.directionIcon}><Icon name={direction.name} size={23} /></span><span>0{index + 1}</span></div><h2>{t(direction.name)}</h2><p>{t(direction.description)}</p><div className={styles.counts}>{(["draft", "published", "closed"] as const).map((status, i) => <div key={status}><strong>{surveys.filter((survey) => survey.status === status).length}</strong><span>{t(["drafts", "collecting", "completed"][i])}</span></div>)}</div><Link to={direction.path}>{t("openDirection")}<Icon name="arrow" size={16} /></Link></section>; })}</div>
-    <div className={styles.bottom}><section className={styles.box}><div className={styles.boxHead}><div><h2>{t("currentWork")}</h2><p>{t("currentWorkCopy")}</p></div><Link to="/surveys">{t("allSurveys")}</Link></div>{query.data.length === 0 ? <Empty title={t("noWork")} description={t("noWorkCopy")} to="/adaptation" action={t("chooseDirection")} /> : <ul className={styles.recent}>{query.data.slice(0, 5).map((survey) => <li key={survey.id}><Link to={`/surveys/${survey.id}/overview`}><span>{survey.title}<small>{t(directions.find((direction) => direction.scenario === survey.scenario)?.name ?? "historical")}</small></span><Status status={survey.status} /></Link></li>)}</ul>}</section>
-    <section className={styles.box}><div className={styles.boxHead}><h2>{t("signals")}</h2></div><div className={styles.signal}><span className={styles.signalIcon}><Icon name="team" /></span><h3>{t("noSignals")}</h3><p>{t("noSignalsCopy")}</p></div></section></div>
-  </>}</>;
-}
-export function DirectionPage({ direction }: { direction: Direction }) {
-  const { t } = useTranslation(); const query = useWorkspaceQuery<Survey[]>("/surveys");
-  return <><PageHeading title={t(direction.name)} copy={t(direction.description)} create={`/surveys/new?scenario=${direction.scenario}`} /><DirectionTabs direction={direction} />{query.isPending ? <Loading /> : query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : <section className={styles.box}><Empty title={t("directionEmpty")} description={t("directionEmptyCopy")} to={`${direction.path}/surveys`} action={t("goSurveys")} /><ul className={styles.recent}>{query.data.filter((survey) => survey.scenario === direction.scenario && survey.status === "closed").map((survey) => <li key={survey.id}><Link to={`/surveys/${survey.id}/results`}><span>{survey.title}</span><span>{t("report")} →</span></Link></li>)}</ul></section>}</>;
-}
+export { Dashboard, DirectionPage } from "./Overview";
 export function useSurveyOperations() {
   const session = useSession(); const client = useQueryClient();
   return useMutation({ mutationFn: async ({ survey, action }: { survey: Survey; action: "publish" | "close" | "delete" | "demo-responses" }) => {

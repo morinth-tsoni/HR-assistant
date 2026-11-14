@@ -144,6 +144,8 @@ def delete_survey(
     from hr_platform.actions.models import HRAction
     if database.scalar(select(HRAction.id).where(HRAction.survey_id == survey.id).limit(1)):
         raise HTTPException(status_code=409, detail="A draft with preserved action history cannot be deleted")
+    if database.scalar(select(Survey.id).where(Survey.repeated_from_id == survey.id).limit(1)):
+        raise HTTPException(status_code=409, detail="A source of survey history cannot be deleted")
     database.delete(survey)
     database.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
