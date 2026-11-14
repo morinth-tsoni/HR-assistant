@@ -53,3 +53,15 @@ def require_csrf(
     if not supplied_token or not hmac.compare_digest(supplied_token, expected_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
     return context
+
+
+def require_admin(context: AuthenticatedContext = Depends(get_authenticated_context)) -> AuthenticatedContext:
+    if not context.user.is_admin:
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return context
+
+
+def require_admin_csrf(context: AuthenticatedContext = Depends(require_csrf)) -> AuthenticatedContext:
+    if not context.user.is_admin:
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return context

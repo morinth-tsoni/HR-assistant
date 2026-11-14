@@ -46,9 +46,8 @@ async def test_all_scenario_templates_include_russian_and_kazakh_questions(
     templates = response.json()
     assert {template["scenario"] for template in templates} == {
         "onboarding",
-        "retention",
         "pulse",
-        "department_processes",
+        "exit",
     }
     assert all(template["questions"] for template in templates)
     assert all(
@@ -77,11 +76,11 @@ async def test_hr_can_create_edit_list_and_delete_a_draft_survey(
         question["text_ru"] = "Я понимаю цели команды на этот месяц."
         update = await client.patch(
             f"/api/surveys/{survey['id']}",
-            json={"title": "Ежемесячный пульс", "questions": survey["questions"]},
+            json={"expected_revision": survey["revision"], "title": "Ежемесячный пульс", "questions": survey["questions"]},
             headers={"Origin": WEB_ORIGIN},
         )
         listing = await client.get("/api/surveys")
-        delete = await client.delete(f"/api/surveys/{survey['id']}", headers={"Origin": WEB_ORIGIN})
+        delete = await client.delete(f"/api/surveys/{survey['id']}?expected_revision=2", headers={"Origin": WEB_ORIGIN})
         missing = await client.get(f"/api/surveys/{survey['id']}")
 
     assert create.status_code == 201
@@ -97,7 +96,7 @@ async def test_hr_can_create_edit_list_and_delete_a_draft_survey(
 
 
 @pytest.mark.anyio
-async def test_invalid_question_and_another_hr_cannot_change_a_survey(
+async def test_invalid_question_is_rejected_and_another_hr_can_read_a_survey(
     app_with_database: tuple[FastAPI, Engine],
 ) -> None:
     app, engine = app_with_database
@@ -125,7 +124,7 @@ async def test_invalid_question_and_another_hr_cannot_change_a_survey(
         }
         invalid = await client.patch(
             f"/api/surveys/{survey['id']}",
-            json={"questions": [invalid_question]},
+            json={"expected_revision": survey["revision"], "questions": [invalid_question]},
             headers={"Origin": WEB_ORIGIN},
         )
         await client.post(
@@ -138,9 +137,10 @@ async def test_invalid_question_and_another_hr_cannot_change_a_survey(
             headers={"Origin": WEB_ORIGIN},
         )
         client.headers["X-CSRF-Token"] = second_login.json()["csrf_token"]
-        forbidden = await client.get(f"/api/surveys/{survey['id']}")
+        shared = await client.get(f"/api/surveys/{survey['id']}")
 
     assert created.status_code == 201
     assert invalid.status_code == 422
     assert second_login.status_code == 200
-    assert forbidden.status_code == 404
+    assert shared.status_code == 200
+    assert shared.json()["id"] == survey["id"]

@@ -4,6 +4,10 @@ from httpx import ASGITransport, AsyncClient
 from hr_platform.main import app
 from hr_platform import main
 from sqlalchemy.engine import Engine
+from sqlalchemy import text
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from pathlib import Path
 from fastapi import FastAPI
 
 
@@ -21,6 +25,15 @@ async def test_readiness_checks_database_and_returns_503_on_failure(app_with_dat
     _, engine = app_with_database
     monkeypatch.setattr(main, "get_database_engine", lambda: engine)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        missing = await client.get("/api/ready")
+        assert missing.status_code == 503
+        head = ScriptDirectory.from_config(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))).get_current_head()
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(40) NOT NULL)"))
+            connection.execute(text("INSERT INTO alembic_version VALUES ('obsolete-schema')"))
+        assert (await client.get("/api/ready")).status_code == 503
+        with engine.begin() as connection:
+            connection.execute(text("UPDATE alembic_version SET version_num=:head"), {"head":head})
         ready = await client.get("/api/ready")
         assert ready.status_code == 200 and ready.json() == {"status": "ready"}
 

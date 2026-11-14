@@ -1,0 +1,28 @@
+.toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:16px; align-items:center; margin-bottom:24px; padding:18px 20px; border:1px solid var(--line); background:var(--surface); border-radius:12px; }
+.saveState { display:grid; gap:5px; font-size:.85rem; }
+.saveState small { color:var(--muted); font-size:.72rem; }
+.layout { display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:24px; align-items:start; }
+.form { display:grid; gap:20px; min-width:0; }
+.note { position:sticky; top:24px; padding:22px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.note h3 { font-size:.9rem; }
+.note p { color:var(--muted); font-size:.8rem; line-height:1.8; }
+.languages { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.questionHead { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; }
+.questionHead h3 { font-size:1rem; margin:0; }
+.controls { display:flex; gap:6px; flex-wrap:wrap; }
+.controls button { min-height:36px; padding:6px 9px; font-size:.72rem; }
+.settings { display:grid; grid-template-columns:minmax(160px,1fr) 1fr; gap:18px; align-items:end; }
+.settings label { font-size:.82rem; }
+.option { border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; gap:12px; }
+.optionHead { display:flex; gap:10px; justify-content:space-between; align-items:center; flex-wrap:wrap; font-size:.82rem; }
+.comparison { margin-bottom:24px; padding:24px; border:1px solid var(--warning); border-radius:12px; background:var(--surface); }
+.comparison h2 { font-size:1.15rem; }
+.comparison>p { color:var(--muted); font-size:.85rem; }
+.versions { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:20px 0; }
+.version { border:1px solid var(--line); border-radius:10px; padding:18px; min-width:0; max-height:420px; overflow:auto; font-size:.8rem; overflow-wrap:anywhere; }
+.version h3 { font-size:.9rem; }.version li{margin-bottom:14px}.version p{white-space:pre-wrap}
+.preview { max-width:760px; margin:0 auto; display:grid; gap:18px; }
+.previewToolbar { display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px; align-items:center; }
+.stateError { color:var(--danger); }.stateConflict{color:var(--warning)}.stateSaved{color:var(--success)}
+@media(max-width:1150px) { .layout{grid-template-columns:1fr}.note{position:static}.languages{grid-template-columns:1fr} }
+@media(max-width:600px) { .settings{grid-template-columns:1fr}.toolbar{padding:16px}.toolbar .actions{width:100%}.versions{grid-template-columns:1fr}.comparison{padding:18px}.controls{gap:4px}.option{padding:12px} }

@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+
+test("repeat series, honest comparison, shared overview arithmetic and period sources", async ({ page, browser }) => {
+ test.setTimeout(180_000); page.on("dialog", (dialog) => dialog.accept()); const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+ await page.goto("/"); await page.getByLabel("Email", { exact: true }).fill(process.env.HR_E2E_EMAIL!); await page.getByLabel("Пароль", { exact: true }).fill(process.env.HR_E2E_PASSWORD!); await page.getByRole("button", { name: "Войти", exact: true }).click();
+ await expect(page.getByRole("heading", { name: "Общая картина", exact: true })).toBeVisible();
+ const auth = await (await page.request.get("/api/auth/me")).json(), headers = { Origin: process.env.HR_E2E_ORIGIN!, "X-CSRF-Token": auth.csrf_token };
+ const questions = [{ id: "stage8_load", type: "scale", text_ru: "Насколько посильна вымышленная нагрузка?", text_kk: "Ойдан шығарылған жұмыс жүктемесі қаншалықты қолайлы?", required: true, scale_min: 1, scale_max: 5 }, { id: "stage8_reasons", type: "multiple_choice", text_ru: "Что мешало вымышленной работе?", text_kk: "Ойдан шығарылған жұмысқа не кедергі болды?", required: true, options: [{ id: "tools", text_ru: "Инструменты", text_kk: "Құралдар" }, { id: "priorities", text_ru: "Приоритеты", text_kk: "Басымдықтар" }] }, { id: "stage8_text", type: "text", text_ru: "Что улучшить в вымышленном процессе?", text_kk: "Ойдан шығарылған үдерісте нені жақсартуға болады?", required: false }];
+ const created = await page.request.post("/api/surveys", { headers, data: { title: "Пульс вымышленной команды · волна 1", scenario: "pulse", objective: "Проверить сопоставимую динамику вымышленной команды", questions } }); expect(created.status()).toBe(201); const first = await created.json();
+ const employee = await browser.newContext();
+ async function collect(id: string, score: number) {
+   const survey = await (await page.request.get(`/api/surveys/${id}`)).json(); const published = await page.request.post(`/api/surveys/${id}/publish`, { headers, data: { expected_revision: survey.revision } }); expect(published.status()).toBe(200); const token = (await published.json()).public_token;
+   for (let i = 0; i < 5; i++) { const sent = await employee.request.post(new URL(`/api/public/surveys/${token}/responses`, process.env.HR_E2E_ORIGIN).href, { headers: { Origin: process.env.HR_E2E_ORIGIN! }, data: { answers: { stage8_load: score, stage8_reasons: ["tools", "priorities"], stage8_text: `Вымышленный комментарий ${i}` }, language: i % 2 ? "kk" : "ru", synthetic_acknowledged: true } }); expect(sent.status()).toBe(201); }
+   expect((await page.request.post(`/api/surveys/${id}/close`, { headers })).status()).toBe(200);
+ }
+ await collect(first.id, 2); await page.goto(`/surveys/${first.id}/overview`);
+ await page.getByLabel("Название повторного опроса", { exact: true }).fill("Пульс вымышленной команды · волна 2");
+ let drop = true; const commands: string[] = [];
+ await page.route(`**/api/surveys/${first.id}/repeat`, async (route) => { commands.push(route.request().postDataJSON().request_id); if (drop) { drop = false; await route.fetch(); return route.abort("failed"); } return route.continue(); });
+ await page.getByRole("button", { name: "Создать повторный черновик", exact: true }).click(); await expect(page.getByText(/Подтверждение не получено. Повторите ту же отправку/)).toBeVisible(); await page.getByRole("button", { name: "Повторить отправку", exact: true }).click();
+ await expect(page).toHaveURL(/\/surveys\/[^/]+\/questions$/); const secondId = new URL(page.url()).pathname.split("/")[2]; expect(commands).toHaveLength(2); expect(commands[0]).toBe(commands[1]);
+ const second = await (await page.request.get(`/api/surveys/${secondId}`)).json(); expect(second.series_id).toBeTruthy(); expect(second.public_token).toBeNull(); expect(second.questions).toEqual((await (await page.request.get(`/api/surveys/${first.id}`)).json()).questions);
+ const collection = await (await page.request.get(`/api/surveys/${secondId}/collection`)).json(); expect(collection.response_count).toBe(0); expect(collection.invitations).toEqual([]);
+ await collect(secondId, 4); await page.goto(`/surveys/${secondId}/overview`);
+ const table = page.getByRole("table"); await expect(table.getByRole("cell", { name: /^Ядро сохранено/ })).toHaveCount(2);
+ await page.getByText("Пульс вымышленной команды · волна 2 · Показатели и основания", { exact: true }).click(); await expect(page.getByText("Разница с предыдущей закрытой волной: +2", { exact: true }).last()).toBeVisible();
+ await page.screenshot({ path: "../artifacts/stage-8/series-desktop.png", fullPage: true });
+ await page.getByLabel("Название повторного опроса", { exact: true }).fill("Пульс вымышленной команды · другой вопрос"); await page.getByRole("button", { name: "Создать повторный черновик", exact: true }).click(); await expect(page).toHaveURL(/\/questions$/);
+ const thirdId = new URL(page.url()).pathname.split("/")[2]; const wording = page.getByRole("group", { name: "Вопрос 1", exact: true }).getByRole("textbox").first(); await wording.fill("Насколько ясны вымышленные приоритеты?");
+ await expect.poll(async () => (await (await page.request.get(`/api/surveys/${thirdId}`)).json()).questions[0].text_ru).toBe("Насколько ясны вымышленные приоритеты?"); await expect(page.getByText("Ядро изменено", { exact: true })).toBeVisible();
+ await page.goto(`/surveys/${thirdId}/overview`); await expect(page.getByRole("table").getByRole("cell", { name: /^Ядро изменено/ })).toHaveCount(1);
+ const overview = await (await page.request.get("/api/overview?date_from=2020-01-01")).json(), direction = await (await page.request.get("/api/overview/pulse?date_from=2020-01-01")).json(); expect(direction.direction).toEqual(overview.directions.find((d: { scenario: string }) => d.scenario === "pulse"));
+ const metric = direction.direction.metrics.find((m: { question: { id: string }; survey_ids: string[] }) => m.question.id === "stage8_load" && m.survey_ids.includes(secondId)); const report = await (await page.request.get(`/api/surveys/${secondId}/analysis?date_from=2020-01-01`)).json(); expect(metric.mean).toBe(report.questions[0].mean); expect(metric.valid_count).toBe(5);
+ await page.goto("/?date_from=2020-01-01"); await expect(page.getByText("Период ответов · UTC: 2020-01-01 — …")).toBeVisible(); await expect(page.getByText("Пульс вымышленной команды · волна 2").first()).toBeVisible(); await page.screenshot({ path: "../artifacts/stage-8/dashboard-desktop.png", fullPage: true });
+ await page.getByRole("link", { name: "Перейти в направление", exact: true }).nth(1).click(); await expect(page).toHaveURL(/\/team\?date_from=2020-01-01$/); await expect(page.getByRole("heading", { name: questions[0].text_ru, exact: true }).first()).toBeVisible();
+ const source = page.getByRole("article").filter({ has: page.getByRole("heading", { name: questions[0].text_ru, exact: true }) }).filter({ hasText: "волна 2" }); await source.getByText("Вошедшие источники", { exact: true }).focus(); await page.keyboard.press("Enter"); await expect(source.getByRole("link", { name: "Пульс вымышленной команды · волна 2 →", exact: true })).toBeVisible();
+ await page.screenshot({ path: "../artifacts/stage-8/direction-desktop.png", fullPage: true });
+ await page.getByLabel("Ответы с даты", { exact: true }).fill("2099-01-01"); await page.getByRole("button", { name: "Применить период", exact: true }).click(); await expect(page.getByRole("heading", { name: "За этот период ответов пока нет", exact: true })).toBeVisible(); await page.reload(); await expect(page.getByLabel("Ответы с даты", { exact: true })).toHaveValue("2099-01-01"); await page.goBack(); await expect(page.getByLabel("Ответы с даты", { exact: true })).toHaveValue("2020-01-01");
+ await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: "KZ", exact: true }).click(); await expect(page.getByRole("heading", { name: questions[0].text_kk, exact: true }).first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); await page.screenshot({ path: "../artifacts/stage-8/direction-mobile-kk.png", fullPage: true });
+ await employee.close(); expect(errors).toEqual([]);
+});

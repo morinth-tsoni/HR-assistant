@@ -33,11 +33,11 @@ def main() -> None:
         })
         expect_status(created, 201)
         survey_id = created.json()["id"]
-        published = hr.post(f"/api/surveys/{survey_id}/publish")
+        published = hr.post(f"/api/surveys/{survey_id}/publish", json={"expected_revision": 1})
         expect_status(published, 200)
         public_path = f"/api/public/surveys/{published.json()['public_token']}"
-        expect_status(hr.patch(f"/api/surveys/{survey_id}", json={"title": "Immutable publication"}), 409)
-        expect_status(hr.post(f"/api/surveys/{survey_id}/publish"), 409)
+        expect_status(hr.patch(f"/api/surveys/{survey_id}", json={"expected_revision": published.json()["revision"], "title": "Immutable publication"}), 409)
+        expect_status(hr.post(f"/api/surveys/{survey_id}/publish", json={"expected_revision": 1}), 409)
         with httpx.Client(base_url=origin, headers={"Origin": origin}, trust_env=False, timeout=15) as public:
             form = public.get(public_path)
             expect_status(form, 200)

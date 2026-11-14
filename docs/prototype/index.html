@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>HR-платформа — связанный макет</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <div class="prototype-note"><strong>Интерактивный макет</strong><span>Только вымышленные данные · изменения сохраняются в памяти открытой вкладки</span></div>
+  <div id="app"></div>
+  <details class="checks">
+    <summary>Проверка состояний макета</summary>
+    <div class="checks-controls">
+      <label>Следующее сохранение <select id="save-mode"><option value="normal">Успешное</option><option value="error">Ошибка сети</option><option value="conflict">Конфликт правок</option></select></label>
+      <button type="button" id="empty-workspace">Показать пустое пространство</button>
+      <button type="button" id="reset-prototype">Вернуть исходные примеры</button>
+    </div>
+    <p>Эти переключатели предназначены для проверки макета. Сервер, база, реальный ИИ и внешние сервисы не вызываются.</p>
+  </details>
+</body>
+</html>

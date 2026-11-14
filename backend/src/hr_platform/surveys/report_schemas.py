@@ -74,6 +74,8 @@ class QuestionReport(BaseModel):
     status: Literal["empty", "insufficient_data", "ready"]
     mean: float | None
     distribution: list[ScaleBucket] | None
+    choice_distribution: list[dict] | None = None
+    selection_count: int | None = None
 
 
 class DemoComment(BaseModel):

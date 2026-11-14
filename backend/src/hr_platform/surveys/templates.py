@@ -24,6 +24,17 @@ def _text_question(question_id: str, text_ru: str, text_kk: str, required: bool 
 
 
 SURVEY_TEMPLATES: dict[Scenario, SurveyTemplateRead] = {
+    Scenario.EXIT: SurveyTemplateRead(
+        scenario=Scenario.EXIT,
+        title_ru="Причины ухода",
+        title_kk="Жұмыстан кету себептері",
+        description_ru="Черновая основа для разговора о причинах ухода; персональный сбор появится на этапе 4.",
+        description_kk="Жұмыстан кету себептері туралы әңгімеге арналған бастапқы нұсқа.",
+        questions=[
+            _text_question("exit-reasons", "Что повлияло на решение уйти?", "Жұмыстан кету шешіміне не әсер етті?", required=True),
+            _text_question("exit-improvement", "Что компания могла бы улучшить?", "Компания нені жақсарта алады?"),
+        ],
+    ),
     Scenario.ONBOARDING: SurveyTemplateRead(
         scenario=Scenario.ONBOARDING,
         title_ru="Адаптация нового сотрудника",
