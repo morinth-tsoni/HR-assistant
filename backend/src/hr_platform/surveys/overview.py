@@ -76,8 +76,7 @@ def build_overview(database, date_from=None, date_to=None):
                 question = SurveyQuestion.model_validate(raw_question)
                 # Personal pooling never crosses a series or a changed question/context.
                 key = json.dumps([survey.series_id or survey.id if survey.collection_kind == "personal" else survey.id, signature(raw_question), survey.objective or "", survey.company_context or ""], sort_keys=True, ensure_ascii=False)
-                group = groups.setdefault(key, {"question": question, "survey_ids": set(), "rows": [], "personal": survey.collection_kind == "personal"})
-                group["survey_ids"].add(survey.id)
+                group = groups.setdefault(key, {"question": question, "rows": [], "personal": survey.collection_kind == "personal"})
                 group["rows"].extend(eligible[survey.id])
         metrics = []
         for group in groups.values():
@@ -88,7 +87,7 @@ def build_overview(database, date_from=None, date_to=None):
                     selected[invitations[row.invitation_id].case_id] = row
                 group_rows = list(selected.values())
             metric = question_metrics(group["question"], [row.answers for row in group_rows])
-            source_surveys = sorted(group["survey_ids"])
+            source_surveys = sorted({row.survey_id for row in group_rows})
             metrics.append({**metric, "unit": "cases" if group["personal"] else "submissions", "base_count": len(group_rows), "survey_ids": source_surveys, "survey_titles": [by_id[key].title for key in source_surveys], "sources": [{"survey_id": row.survey_id, "response_id": row.id, "case_id": invitations[row.invitation_id].case_id} for row in group_rows] if group["personal"] else []})
         themes = []
         for survey in members:

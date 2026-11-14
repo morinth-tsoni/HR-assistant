@@ -155,6 +155,7 @@ async def test_personal_repeats_count_cases_once_and_latest_missing_does_not_use
         direction = (await hr.get("/api/overview/onboarding")).json()["direction"]
         assert direction["response_count"] == 5 and direction["case_count"] == 1
         scale = next(m for m in direction["metrics"] if m["question"]["id"] == "scale")
+        assert scale["survey_ids"] == [child["id"]]  # Older waves were considered, but their answers were superseded.
         assert scale["base_count"] == 1 and scale["valid_count"] == 0 and scale["missing_count"] == 1 and scale["mean"] is None
         text = next(m for m in direction["metrics"] if m["question"]["id"] == "text")
         assert text["valid_count"] == 1 and len(text["sources"]) == 1 and text["sources"][0]["survey_id"] == child["id"]
