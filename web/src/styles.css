@@ -75,7 +75,9 @@ textarea { min-height: 78px; resize: vertical; }
 .editor-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 24px; align-items: start; }
 .editor-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .question { margin: 0; }
-.question legend { padding: 0 8px; font-weight: 700; }
+.question-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.question-fields > legend { padding: 0; margin-bottom: 16px; font-weight: 700; }
+.question-fields > .optional { margin: 0; }
 .scale-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .checkbox { display: flex; align-items: center; gap: 8px; }
 .checkbox input { width: 18px; height: 18px; }

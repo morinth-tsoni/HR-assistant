@@ -28,7 +28,7 @@ export function QuestionFields({ questions, answers, onChange, language, prefix,
   return <>{questions.map((question, index) => {
     const wording = language === "ru" ? question.text_ru : question.text_kk;
     const errorId = `${prefix}-${question.id}-error`;
-    return <fieldset id={`${prefix}-${question.id}`} tabIndex={-1} className="panel question stack" key={question.id} aria-describedby={errors[question.id] ? errorId : undefined}>
+    return <div className="panel question" key={question.id}><fieldset id={`${prefix}-${question.id}`} tabIndex={-1} className="question-fields stack" aria-describedby={errors[question.id] ? errorId : undefined}>
       <legend>{index + 1}. {wording || "…"}</legend><p className="optional">{question.required ? text.required : text.optional}{question.type === "single_choice" ? ` · ${text.one}` : question.type === "multiple_choice" ? ` · ${text.many}` : ""}</p>
       {question.type === "scale" ? <div className="scale-options">{Array.from({ length: Math.max(0, Math.min(11, (question.scale_max ?? 0) - (question.scale_min ?? 0) + 1)) }, (_, offset) => (question.scale_min ?? 0) + offset).map((value) => <label className="scale-option" key={value}><input type="radio" name={`${prefix}-${question.id}`} value={value} checked={answers[question.id] === value} aria-invalid={!!errors[question.id]} onChange={() => set(question.id, value)} /><span>{value}</span></label>)}</div>
       : question.type === "text" ? <textarea aria-label={wording} aria-invalid={!!errors[question.id]} aria-describedby={errors[question.id] ? errorId : undefined} maxLength={4000} value={typeof answers[question.id] === "string" ? answers[question.id] as string : ""} onChange={(event) => set(question.id, event.target.value)} />
@@ -38,6 +38,6 @@ export function QuestionFields({ questions, answers, onChange, language, prefix,
       }} />{language === "ru" ? option.text_ru : option.text_kk}</label>)}</div>}
       {question.type !== "text" && !question.required && <div><button className="link-button" type="button" onClick={() => set(question.id)}>{text.clear}</button></div>}
       {errors[question.id] && <p id={errorId} className="field-error">{errors[question.id]}</p>}
-    </fieldset>;
+    </fieldset></div>;
   })}</>;
 }
