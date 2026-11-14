@@ -13,6 +13,7 @@ let versions: Version[], snapshot: Analysis, loseAck: boolean, status: number, u
 function json(data: unknown, code = 200) { return { ok: code < 400, status: code, json: async () => structuredClone(data) } as Response; }
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input), method = init?.method ?? "GET";
+  if (path === "/api/demo/showcase") return json({ installed: false });
   const auth = { user: { id: userId, email: "hr@example.test", is_admin: false }, csrf_token: "csrf", demo_mode: true };
   if (path === "/api/auth/me" || path === "/api/auth/login") return json(auth);
   if (path === "/api/surveys/survey") return json({ id: "survey", title: snapshot.title, scenario: "onboarding", revision: 2, status: snapshot.survey_status, collection_kind: "personal", questions: snapshot.questions.map((row) => row.question) });

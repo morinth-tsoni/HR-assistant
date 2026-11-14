@@ -420,6 +420,22 @@ def verify_series_concurrency(engine):
         assert database.scalar(select(func.count()).select_from(Survey).where(Survey.series_id == results[0].series_id)) == 3
 
 
+def verify_showcase_concurrency(engine):
+    from hr_platform.demo.showcase import install_showcase
+    from hr_platform.demo.models import DemoDataset
+    barrier=Barrier(2)
+    def install(_):
+        with Session(engine) as database:
+            barrier.wait(timeout=10)
+            return install_showcase(database,"historical@example.test",acknowledged=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(install,range(2)))
+    assert sorted(r["created"] for r in results)==[False,True]
+    assert results[0]["surveys"]==results[1]["surveys"]
+    with Session(engine) as database:
+        assert database.scalar(select(func.count()).select_from(DemoDataset))==1
+
+
 def run_disposable_postgres_checks():
     target = os.environ["HR_FOUNDATION_DATABASE"]
     if os.environ.get("HR_FOUNDATION_DISPOSABLE") != "1" or not target.startswith("foundation_") or len(target) != 43 or not all(c in "0123456789abcdef" for c in target[11:]):
@@ -440,6 +456,7 @@ def run_disposable_postgres_checks():
         verify_action_concurrency(engine)
         verify_ai_concurrency(engine)
         verify_series_concurrency(engine)
+        verify_showcase_concurrency(engine)
     finally:
         engine.dispose()
-    print("PostgreSQL migrations/FKs, collection/review/action races AI queue SKIP LOCKED/pacing/fencing/uniqueness and concurrent idempotent series repeats passed.")
+    print("PostgreSQL migrations/FKs, collection/review/action races AI queue SKIP LOCKED/pacing/fencing/uniqueness concurrent idempotent series repeats and atomic showcase installation passed.")

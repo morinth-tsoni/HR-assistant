@@ -20,6 +20,7 @@ from hr_platform.actions.router import router as actions_router
 from hr_platform.ai.router import router as ai_router
 from hr_platform.surveys.series import router as series_router
 from hr_platform.surveys.overview import router as overview_router
+from hr_platform.demo.router import router as demo_router
 from hr_platform.database import get_database_engine, validate_database_mode
 from hr_platform.settings import get_data_mode
 from sqlalchemy.orm import Session
@@ -76,6 +77,7 @@ app.include_router(actions_router)
 app.include_router(ai_router)
 app.include_router(series_router)
 app.include_router(overview_router)
+app.include_router(demo_router)
 
 
 @app.get("/api/health", tags=["health"])
@@ -88,7 +90,9 @@ def readiness_check() -> JSONResponse:
     try:
         with Session(get_database_engine()) as database:
             validate_database_mode(database)
-            database.execute(text("SELECT 1"))
+            revisions = set(database.scalars(text("SELECT version_num FROM alembic_version")))
+            if revisions != {"0012_demo_showcase"}:
+                raise RuntimeError("Database migrations are not current")
         return JSONResponse(content={"status": "ready"})
     except (RuntimeError, SQLAlchemyError):
         return JSONResponse(status_code=503, content={"status": "unavailable"})

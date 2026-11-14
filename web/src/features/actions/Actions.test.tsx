@@ -11,6 +11,7 @@ const seen = new Map<string, HRAction>();
 function json(value: unknown, code = 200) { return { ok: code < 400, status: code, json: async () => structuredClone(value) } as Response; }
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input), method = init?.method ?? "GET";
+  if (path === "/api/demo/showcase") return json({ installed: false });
   const auth = { user: { id: userId, email: "hr@example.test", is_admin: false }, csrf_token: "csrf", demo_mode: true };
   if (path === "/api/auth/me" || path === "/api/auth/login") return json(auth);
   if (path.startsWith("/api/actions/source?")) return json(source);

@@ -15,6 +15,7 @@ let auth: Auth, loggedIn: boolean, items: Survey[], detail: Survey, patchStatus:
 function response(data: unknown, status = 200) { return { ok: status >= 200 && status < 300, status, json: async () => data } as Response; }
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const path = String(input), method = init?.method ?? "GET";
+  if (path === "/api/demo/showcase") return response({ installed: false });
   if (path === "/api/auth/me") return response(loggedIn ? auth : { detail: "Authentication required" }, loggedIn ? 200 : 401);
   if (path === "/api/auth/login") { loggedIn = true; auth = { ...auth, user: { ...auth.user, id: loginUserId } }; return response(auth); }
   if (path === "/api/auth/logout") { loggedIn = false; return response(null); }
