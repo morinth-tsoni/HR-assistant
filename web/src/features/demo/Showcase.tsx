@@ -4,17 +4,78 @@ import i18n from "../../app/i18n";
 import { useSession, useWorkspaceQuery } from "../../app/session";
 import { Failure, Loading } from "../../shared/ui/States";
 import styles from "./Showcase.module.css";
-const ru={ demoCompany:"Компания для знакомства с продуктом", demoContext:"72 сотрудника в вымышленной истории. Это контекст компании, а не число участников опросов.", demoDate:"Дата сценария", demoAdapt:"Продолжить адаптацию новичка", demoPulse:"Сравнить волны пульса", demoExit:"Разобрать причины ухода", demoForm:"Пройти демонстрационный опрос", demoClosed:"Демонстрационный сбор закрыт. Новый опрос можно подготовить обычным способом.", demoGuide:"Сценарий встречи с HR", demoGuideCopy:"Пройдите три направления и обсудите, совпадает ли этот путь с вашей работой. Все ответы, имена и ручные разборы здесь вымышлены.", demoStep1:"Адаптация: откройте случай и именной ответ. Помощь можно организовать сразу, пока общий сбор продолжается.", demoStep2:"Команда: сравните две волны и основания. Изменение среднего не доказывает эффект меры; число отправок не равно числу людей.", demoStep3:"Уход: посмотрите накопленные причины и конкретные случаи. Личные обстоятельства сохраняются отдельно от рабочих тем.", demoStep4:"Действия: сравните выполненную меру с записанным наблюдением и выполненную меру, результат которой ещё нужно проверить.", demoObserved:"Действие с наблюдением", demoUnassessed:"Результат ещё не оценён", demoQuestions:"Что уточнить на встрече", demoQuestion1:"Какие опросы вы реально проводите и что делаете с отдельным ответом до закрытия сбора?", demoQuestion2:"Когда можно считать разные исследования сопоставимыми и каких срезов вам не хватает?", demoQuestion3:"Кто ведёт действия, что считается выполнением и когда вы проверяете эффект?", demoQuestion4:"Какие сведения вы не хотели бы видеть в общем HR-пространстве и что нужно изменить до реального пилота?", demoNotes:"Запишите реальные примеры и несогласия HR. Эта демонстрация помогает проверить гипотезы, а не доказывает пользу продукта.", demoManual:"Разборы истории подготовлены вручную. Внешний ИИ включается только после отдельной успешной проверки." };
-const kk:typeof ru={ demoCompany:"Өніммен танысуға арналған компания", demoContext:"Ойдан шығарылған тарихта 72 қызметкер бар. Бұл компания мәнмәтіні, сауалнама қатысушыларының саны емес.", demoDate:"Сценарий күні", demoAdapt:"Жаңа қызметкердің бейімделуін жалғастыру", demoPulse:"Сауалнама кезеңдерін салыстыру", demoExit:"Кету себептерін талдау", demoForm:"Демонстрациялық сауалнамадан өту", demoClosed:"Демонстрациялық жауап жинау жабылған. Жаңа сауалнаманы әдеттегі жолмен дайындауға болады.", demoGuide:"HR кездесуінің сценарийі", demoGuideCopy:"Үш бағытты қарап, бұл жолдың жұмысыңызға сәйкестігін талқылаңыз. Мұндағы жауаптар, есімдер және қолмен жасалған талдаулар ойдан шығарылған.", demoStep1:"Бейімделу: жағдай мен атаулы жауапты ашыңыз. Жалпы жауап жинау жалғасып жатқанда да көмек ұйымдастыруға болады.", demoStep2:"Команда: екі кезең мен негіздерді салыстырыңыз. Орташа мән өзгерісі шара әсерін дәлелдемейді; жіберілім саны адам санына тең емес.", demoStep3:"Кету: жинақталған себептер мен нақты жағдайларды қараңыз. Жеке жағдайлар жұмыс тақырыптарынан бөлек сақталады.", demoStep4:"Іс-шаралар: бақылауы жазылған орындалған шараны нәтижесі әлі тексерілмеген шарамен салыстырыңыз.", demoObserved:"Бақылауы жазылған іс-шара", demoUnassessed:"Нәтиже әлі бағаланбаған", demoQuestions:"Кездесуде нені нақтылау керек", demoQuestion1:"Қандай сауалнамалар өткізесіз және жауап жинау жабылғанға дейін жеке жауаппен не істейсіз?", demoQuestion2:"Әртүрлі зерттеулерді қашан салыстыруға болады және қандай кесінділер жетіспейді?", demoQuestion3:"Іс-шараларды кім жүргізеді, орындалу деген не және әсерді қашан тексересіз?", demoQuestion4:"Ортақ HR кеңістігінде қандай ақпаратты көргіңіз келмейді және нақты пилотқа дейін нені өзгерту керек?", demoNotes:"HR мысалдары мен келіспейтін тұстарын жазыңыз. Бұл көрсетілім болжамдарды тексеруге көмектеседі, өнім пайдасын дәлелдемейді.", demoManual:"Тарих талдаулары қолмен дайындалған. Сыртқы ЖИ тек жеке тексеру сәтті өткеннен кейін қосылады." };
-i18n.addResourceBundle("ru","translation",ru,true,true); i18n.addResourceBundle("kk","translation",kk,true,true);
-export type ShowcaseData={installed:false}|{installed:true;version:number;anchor_date:string;company_ru:string;company_kk:string;context_headcount:number;routes:Record<"adaptation"|"pulse"|"exit"|"effect"|"pending_effect"|"early_response",string>;public_form:string|null};
-export default function Showcase(){
- const session=useSession(),{t,i18n}=useTranslation(); const demo=!!session.identity?.demo_mode;
- const query=useWorkspaceQuery<ShowcaseData>("/demo/showcase",demo);
- if(!demo)return null;
- if(query.isPending)return <div className={styles.loading}><Loading /></div>;
- if(query.error)return <Failure error={query.error} retry={()=>{void query.refetch();}}/>;
- if(!query.data.installed)return null;
- const data=query.data;
- return <section className={styles.showcase} aria-label={t("demoCompany")}><div className={styles.heading}><div><p>{t("demoCompany")}</p><h2>{i18n.language==="kk"?data.company_kk:data.company_ru}</h2></div><span>{t("demoDate")}: {data.anchor_date} UTC</span></div><p className={styles.copy}>{t("demoContext")}</p><div className={styles.routes}>{(["adaptation","pulse","exit"] as const).map((key,index)=><Link key={key} to={data.routes[key]}><span>0{index+1}</span><strong>{t({adaptation:"demoAdapt",pulse:"demoPulse",exit:"demoExit"}[key])}</strong><span aria-hidden="true">→</span></Link>)}</div><div className={styles.footer}>{data.public_form?<Link className="button secondary" to={data.public_form} target="_blank" rel="noopener">{t("demoForm")} ↗</Link>:<p>{t("demoClosed")}</p>}<details><summary>{t("demoGuide")}</summary><div className="stack"><p>{t("demoGuideCopy")}</p><ol>{[1,2,3,4].map(n=><li key={n}>{t(`demoStep${n}`)}</li>)}</ol><div className="actions"><Link to={data.routes.effect}>{t("demoObserved")} →</Link><Link to={data.routes.pending_effect}>{t("demoUnassessed")} →</Link></div><h3>{t("demoQuestions")}</h3><ul>{[1,2,3,4].map(n=><li key={n}>{t(`demoQuestion${n}`)}</li>)}</ul><p>{t("demoNotes")}</p><p className="optional">{t("demoManual")}</p></div></details></div></section>;
+
+const ru = {
+  demoCompany: "Пример компании (72 сотрудника)",
+  demoAdapt: "1. Новичок: ответ и быстрая задача",
+  demoPulse: "2. Команда: сравнение двух опросов",
+  demoExit: "3. Увольнения: главные причины ухода",
+  demoForm: "Открыть анкету глазами сотрудника",
+  demoClosed: "Демо-опрос закрыт.",
+};
+
+const kk: typeof ru = {
+  demoCompany: "Компания мысалы (72 қызметкер)",
+  demoAdapt: "1. Жаңа қызметкер: жауап пен тапсырма",
+  demoPulse: "2. Команда: екі сауалнаманы салыстыру",
+  demoExit: "3. Жұмыстан кету: негізгі себептер",
+  demoForm: "Қызметкер сауалнамасын ашу",
+  demoClosed: "Демо-сауалнама жабық.",
+};
+
+i18n.addResourceBundle("ru", "translation", ru, true, true);
+i18n.addResourceBundle("kk", "translation", kk, true, true);
+
+export type ShowcaseData =
+  | { installed: false }
+  | {
+      installed: true;
+      version: number;
+      anchor_date: string;
+      company_ru: string;
+      company_kk: string;
+      context_headcount: number;
+      routes: Record<"adaptation" | "pulse" | "exit" | "effect" | "pending_effect" | "early_response", string>;
+      public_form: string | null;
+    };
+
+export default function Showcase() {
+  const session = useSession();
+  const { t, i18n } = useTranslation();
+  const demo = !!session.identity?.demo_mode;
+  const query = useWorkspaceQuery<ShowcaseData>("/demo/showcase", demo);
+  if (!demo) return null;
+  if (query.isPending) return <div className={styles.loading}><Loading /></div>;
+  if (query.error) return <Failure error={query.error} retry={() => { void query.refetch(); }} />;
+  if (!query.data.installed) return null;
+  const data = query.data;
+
+  return (
+    <section className={styles.showcase} aria-label={t("demoCompany")}>
+      <div className={styles.heading}>
+        <div>
+          <p>{t("demoCompany")}</p>
+          <h2>{i18n.language === "kk" ? data.company_kk : data.company_ru}</h2>
+        </div>
+      </div>
+      <div className={styles.routes}>
+        {(["adaptation", "pulse", "exit"] as const).map((key, index) => (
+          <Link key={key} to={data.routes[key]}>
+            <span>0{index + 1}</span>
+            <strong>{t({ adaptation: "demoAdapt", pulse: "demoPulse", exit: "demoExit" }[key])}</strong>
+            <span aria-hidden="true">→</span>
+          </Link>
+        ))}
+      </div>
+      <div className={styles.footer}>
+        {data.public_form ? (
+          <Link className="button secondary" to={data.public_form} target="_blank" rel="noopener">
+            {t("demoForm")} ↗
+          </Link>
+        ) : (
+          <p>{t("demoClosed")}</p>
+        )}
+      </div>
+    </section>
+  );
 }

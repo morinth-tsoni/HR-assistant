@@ -62,3 +62,8 @@
 @media(max-width:1150px) { .directions{gap:12px}.direction{padding:20px}.bottom{grid-template-columns:1fr}.direction>p{min-height:68px} }
 @media(max-width:960px) { .directions{grid-template-columns:1fr}.direction>p{min-height:0}.directionTop{margin-bottom:16px}.counts{margin-top:0}.intro{flex-wrap:wrap}.settingsLayout{grid-template-columns:1fr}.settingsNav{flex-direction:row;flex-wrap:wrap} }
 @media(max-width:600px) { .intro{gap:18px;margin-bottom:24px}.intro>.button{width:100%;justify-content:center}.filters{grid-template-columns:1fr}.surveyCard{flex-direction:column;padding:20px}.surveyCard .cardActions{max-width:none;justify-content:flex-start}.recent a{padding:18px}.recent a>.badge{max-width:105px;flex-shrink:0}.boxHead{padding:18px;flex-wrap:wrap}.tabs{gap:20px}.direction{padding:22px}.caseCard{padding:20px} }
+
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+@media (max-width: 520px) {
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+}

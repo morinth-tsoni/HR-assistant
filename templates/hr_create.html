@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Рабочий кабинет HR — PulseAI KZ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-16">
+
+    <!-- Всплывающее Toast-уведомление при копировании ссылки -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 hidden bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5">
+        <span class="text-emerald-400 text-sm">✓</span>
+        <span id="toast-text">Защищенная ссылка скопирована!</span>
+    </div>
+
+    <!-- Оверлей загрузки при работе ИИ -->
+    <div id="ai-loader" class="fixed inset-0 z-50 hidden backdrop-blur-sm bg-slate-900/40 flex items-center justify-center p-6">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border border-slate-100 space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto animate-bounce text-2xl">
+                
+            </div>
+            <h3 class="font-extrabold text-lg text-slate-900">ИИ-методолог создает анкету...</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+                Анализируем контекст компании, подбираем шкалы оценки и переводим вопросы на русский и казахский языки.
+            </p>
+        </div>
+    </div>
+
+    <!-- Верхняя навигационная шапка -->
+    <header class="sticky top-0 z-30 backdrop-blur-md bg-white/85 border-b border-slate-200/80">
+        <div class="max-w-6xl mx-auto px-6 py-3.5 flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-6">
+                <a href="/" class="flex items-center gap-2.5 group">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-extrabold shadow-sm">
+                        HR
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-base tracking-tight text-slate-900">PulseAI</span>
+                        <span class="block text-[10px] font-semibold text-slate-400 -mt-0.5">Кабинет управления</span>
+                    </div>
+                </a>
+
+                <div class="hidden md:flex items-center gap-2 text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl">
+                    <span> Организация: <b class="text-slate-800">{{ user.org_name }}</b></span>
+                    <span class="text-slate-300">•</span>
+                    <span> {{ user.name }}</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="hidden sm:flex items-center gap-3 bg-indigo-50/70 border border-indigo-100 px-3.5 py-1.5 rounded-xl text-xs">
+                    <span>Исследований: <b class="text-indigo-600">{{ surveys|length }}</b></span>
+                    <span class="text-indigo-200">|</span>
+                    <span>Ответов в БД (AES): <b class="text-emerald-600">{{ total_responses }}</b></span>
+                </div>
+                <a href="/" class="text-xs font-semibold text-slate-600 hover:text-indigo-600 px-2.5 py-1.5 transition">На главную</a>
+                <a href="/logout" class="text-xs font-semibold bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 px-3.5 py-2 rounded-xl transition">
+                    Выйти
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 pt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fade-in">
+        <!-- Левая колонка: Генератор исследования -->
+        <div class="lg:col-span-5 bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-slate-200/90 h-fit">
+            <div class="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-700 text-[11px] font-bold uppercase px-2.5 py-1 rounded-lg mb-3">
+                <span> Генератор ИИ • RU / KZ</span>
+            </div>
+            <h2 class="text-xl font-extrabold text-slate-900">Новое HR-исследование</h2>
+            <p class="text-xs text-slate-500 mt-1 mb-6">
+                Опишите задачу или проблему в отделе — нейросеть составит сбалансированный опросник за 5 секунд.
+            </p>
+
+            <form action="/create-survey" method="POST" class="space-y-4" onsubmit="document.getElementById('ai-loader').classList.remove('hidden')">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Подразделение / Компания</label>
+                    <input type="text" name="company_name" required value="{{ user.org_name }}"
+                        placeholder="Например: Отдел логистики и склада"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 transition">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Целевой сценарий</label>
+                    <select name="scenario" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 transition">
+                        <option value="Причины текучки и удержание (Retention)"> Причины текучки и удержание (Retention)</option>
+                        <option value="Адаптация новых сотрудников (Onboarding)"> Адаптация новых сотрудников (Onboarding)</option>
+                        <option value="Пульс-опрос вовлеченности и выгорания (eNPS)"> Пульс-опрос вовлеченности и выгорания (eNPS)</option>
+                        <option value="Диагностика процессов и руководителя отдела"> Диагностика процессов и руководителя отдела</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Контекст и задача для ИИ</label>
+                    <textarea name="company_context" rows="4" required
+                        placeholder="Например: Штат 60 человек, сотрудники часто увольняются после 2 месяцев работы. Хотим понять реальные причины: график смен, переработки, отношение руководителей или система мотивации."
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/15 transition"></textarea>
+                </div>
+
+                <button type="submit"
+                    class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold py-3.5 rounded-xl text-sm shadow-md shadow-indigo-500/20 transition transform active:scale-[0.99]">
+                    Сгенерировать опросник с ИИ →
+                </button>
+            </form>
+        </div>
+
+        <!-- Правая колонка: Активные исследования компании -->
+        <div class="lg:col-span-7 space-y-4">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900">Ваши исследования</h2>
+                    <p class="text-xs text-slate-500">Каждая ссылка защищена уникальным криптографическим токеном</p>
+                </div>
+            </div>
+
+            {% if not surveys %}
+            <div class="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center space-y-2">
+                <div class="text-3xl">📋</div>
+                <p class="font-bold text-slate-800 text-sm">У вас пока нет активных опросов</p>
+                <p class="text-slate-500 text-xs max-w-sm mx-auto">
+                    Заполните форму слева, чтобы ИИ сгенерировал первую двуязычную анкету для вашей команды.
+                </p>
+            </div>
+            {% endif %}
+
+            {% for s in surveys %}
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/90 hover:border-indigo-300 transition space-y-4">
+                <div class="flex justify-between items-start gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold bg-indigo-50 text-indigo-700 px-3 py-1 rounded-lg">{{ s.scenario }}</span>
+                        <span class="text-[11px] font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded">ID: {{ s.token }}</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-lg">
+                            Ответов: {{ s.response_count }}
+                        </span>
+                        <form action="/s/{{ s.token }}/delete" method="POST" onsubmit="return confirm('Удалить этот опрос и все ответы?');">
+                            <button type="submit" title="Удалить исследование" class="text-slate-400 hover:text-rose-600 p-1 text-xs transition">🗑️</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="font-extrabold text-lg text-slate-900">{{ s.company_name }}</h3>
+                    <p class="text-xs text-slate-500 mt-1 leading-relaxed">{{ s.company_context }}</p>
+                </div>
+
+                <!-- Выпадающий предпросмотр вопросов ИИ -->
+                <details class="bg-slate-50 rounded-2xl border border-slate-200/80 px-4 py-2.5 text-xs">
+                    <summary class="font-bold text-slate-700 cursor-pointer select-none">
+                         Посмотреть сгенерированные вопросы ({{ s.questions|length }} шт. • RU / KZ)
+                    </summary>
+                    <div class="mt-3 space-y-2 border-t border-slate-200/70 pt-3">
+                        {% for q in s.questions %}
+                        <div class="text-slate-700">
+                            <span class="font-bold text-indigo-600">{{ loop.index }}.</span> {{ q.ru }}
+                            <span class="block text-[11px] text-slate-400 pl-4">🇰🇿 {{ q.kz }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </details>
+
+                <!-- Панель действий -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="copySurveyLink('{{ s.token }}')"
+                            class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-2.5 rounded-xl transition">
+                             Скопировать ссылку 
+                        </button>
+                        <a href="/s/{{ s.token }}"
+                            class="text-xs font-bold bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 px-3.5 py-2.5 rounded-xl transition">
+                             Открыть анкету
+                        </a>
+                        <form action="/s/{{ s.token }}/seed" method="POST" class="inline">
+                            <button type="submit" title="Мгновенно добавить 4 тестовых ответа на RU и KZ для показа отчета"
+                                class="text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-2.5 rounded-xl transition">
+                                 +4 демо-ответа
+                            </button>
+                        </form>
+                    </div>
+
+                    <a href="/report/{{ s.token }}"
+                        class="text-xs font-bold bg-slate-900 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-xl shadow-sm transition">
+                         Отчет и выводы →
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+
+    <script>
+        function copySurveyLink(token) {
+            const url = window.location.origin + "/s/" + token;
+            navigator.clipboard.writeText(url);
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-text').innerText = "Ссылка скопирована: " + url;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3500);
+        }
+    </script>
+</body>
+</html>

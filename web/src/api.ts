@@ -50,7 +50,7 @@ export type PublicSurvey = {
   title: string;
   objective: string | null;
   questions: Question[];
-  collection_mode: "synthetic";
+  collection_mode: "synthetic" | "live";
   participation?: { kind: "common" | "personal"; notice_ru: string; notice_kk: string };
   person_name?: string | null;
 };

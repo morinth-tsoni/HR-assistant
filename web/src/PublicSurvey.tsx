@@ -8,36 +8,36 @@ import type { PublicSurvey as Survey } from "./api";
 
 const messages = {
   ru: {
-    start: "Начать заполнение", named: "Это именной опрос", common: "Опрос без имени", forPerson: "Участник", used: "По этому приглашению уже отправлен ответ. Повторная отправка недоступна.", expired: "Срок персональной ссылки истёк. Обратитесь к HR за новой ссылкой.", revoked: "HR отозвал эту ссылку. Обратитесь к нему за новым приглашением.", namedNetwork: "Подтверждение не получено. Ввод сохранён на экране. Повторная отправка не изменит уже принятый персональный ответ.",
+    start: "Начать заполнение", named: "Именной опрос", common: "Опрос без имени", forPerson: "Сотрудник", used: "По этой ссылке ответ уже отправлен.", expired: "Срок действия ссылки истёк. Обратитесь к HR за новой ссылкой.", revoked: "HR отозвал эту ссылку. Обратитесь за новым приглашением.", namedNetwork: "Не удалось получить ответ от сервера. Ваш текст остался на экране — попробуйте ещё раз.",
     heading: "Форма обратной связи", demo: "Демонстрация — только вымышленные ответы",
-    notice: "Не указывайте настоящие имена, контакты или сведения о сотрудниках. Казахские формулировки ещё требуют проверки носителем языка.",
-    privacy: "Участие добровольное. Форма не запрашивает имя и учётную запись. Тестовые ответы сохраняются в базе платформы и доступны всем HR компании. Полная анонимность не гарантируется: она зависит также от содержания ответов и журналов инфраструктуры. Общая ссылка допускает повторное прохождение.",
+    notice: "Не указывайте настоящие имена, контакты или сведения о сотрудниках.",
+    privacy: "Участие добровольное. Форма не запрашивает имя и пароль. Ваши ответы помогут улучшить работу в компании.",
     loading: "Загружаем опрос…", retry: "Повторить загрузку", send: "Отправить ответ", sending: "Отправляем…",
     ack: "Я использую только вымышленные данные для демонстрации",
     required: "Обязательный вопрос", optional: "Необязательный вопрос", clear: "Очистить выбор",
     missing: "Заполните обязательные вопросы.", invalid: "Выберите оценку в пределах шкалы.",
     acknowledge: "Подтвердите использование только вымышленных данных.",
-    network: "Не удалось получить подтверждение от сервера. Введённые ответы сохранены в форме. При повторной отправке возможен дубликат.",
-    loadError: "Не удалось загрузить опрос. Проверьте соединение и попробуйте снова.",
-    notFound: "Опрос не найден или ссылка недействительна.", closed: "Сбор ответов закрыт.", disabled: "Демонстрационный сбор сейчас выключен.",
-    rejected: "Ответ не принят. Проверьте обязательные поля и границы шкал.",
-    thanks: "Ответ отправлен", done: "Спасибо за участие в демонстрации. Вымышленный ответ сохранён.",
+    network: "Не удалось получить ответ от сервера. Введённые ответы остались на экране — попробуйте ещё раз.",
+    loadError: "Не удалось загрузить опрос. Проверьте интернет и попробуйте снова.",
+    notFound: "Опрос не найден или ссылка недействительна.", closed: "Сбор ответов уже закрыт.", disabled: "Сбор ответов сейчас выключен.",
+    rejected: "Ответ не принят. Проверьте обязательные поля и шкалы.",
+    thanks: "Ответ отправлен", doneDemo: "Спасибо за участие в демонстрации. Вымышленный ответ сохранён.", doneLive: "Спасибо! Ваш ответ сохранён.",
   },
   kk: {
-    start: "Толтыруды бастау", named: "Бұл атаулы сауалнама", common: "Аты-жөнсіз сауалнама", forPerson: "Қатысушы", used: "Бұл шақыру бойынша жауап жіберілген. Қайта жіберу қолжетімсіз.", expired: "Жеке сілтеменің мерзімі аяқталды. Жаңа сілтеме үшін HR маманына хабарласыңыз.", revoked: "HR бұл сілтемені қайтарды. Жаңа шақыру үшін оған хабарласыңыз.", namedNetwork: "Растау алынбады. Енгізілген ақпарат экранда сақталды. Қайта жіберу қабылданған жеке жауапты өзгертпейді.",
+    start: "Толтыруды бастау", named: "Атаулы сауалнама", common: "Аты-жөнсіз сауалнама", forPerson: "Қызметкер", used: "Бұл сілтеме бойынша жауап жіберілген.", expired: "Сілтеменің мерзімі аяқталды. HR маманынан жаңа сілтеме сұраңыз.", revoked: "HR бұл сілтемені қайтарды. Жаңа шақыру сұраңыз.", namedNetwork: "Серверден жауап келмеді. Мәтініңіз экранда қалды — қайталап көріңіз.",
     heading: "Кері байланыс нысаны", demo: "Демонстрация — тек ойдан шығарылған жауаптар",
-    notice: "Нақты есімдерді, байланыс деректерін немесе қызметкерлер туралы мәліметтерді жазбаңыз. Қазақша мәтіндерді тіл маманы әлі тексеруі керек.",
-    privacy: "Қатысу ерікті. Нысан аты-жөніңізді немесе есептік жазбаңызды сұрамайды. Сынақ жауаптары платформа базасында сақталады және компанияның барлық HR маманына қолжетімді. Толық анонимдікке кепілдік берілмейді: ол жауап мазмұнына және инфрақұрылым журналдарына да байланысты. Ортақ сілтеме арқылы қайта жауап беруге болады.",
+    notice: "Нақты есімдер мен байланыс деректерін жазбаңыз.",
+    privacy: "Қатысу ерікті. Нысан аты-жөніңізді немесе құпиясөзді сұрамайды. Жауаптарыңыз компания жұмысын жақсартуға көмектеседі.",
     loading: "Сауалнама жүктелуде…", retry: "Қайта жүктеу", send: "Жауапты жіберу", sending: "Жіберілуде…",
     ack: "Демонстрация үшін тек ойдан шығарылған деректерді қолданамын",
     required: "Міндетті сұрақ", optional: "Міндетті емес сұрақ", clear: "Таңдауды тазарту",
     missing: "Міндетті сұрақтарға жауап беріңіз.", invalid: "Шкала шегіндегі бағаны таңдаңыз.",
     acknowledge: "Тек ойдан шығарылған деректерді қолданатыныңызды растаңыз.",
-    network: "Серверден растау алынбады. Жауаптар нысанда сақталды. Қайта жіберсеңіз, қайталанған жауап пайда болуы мүмкін.",
-    loadError: "Сауалнама жүктелмеді. Қосылымды тексеріп, қайталап көріңіз.",
-    notFound: "Сауалнама табылмады немесе сілтеме жарамсыз.", closed: "Жауап жинау аяқталды.", disabled: "Демонстрациялық жинау қазір өшірулі.",
-    rejected: "Жауап қабылданбады. Міндетті өрістер мен шкала шектерін тексеріңіз.",
-    thanks: "Жауап жіберілді", done: "Демонстрацияға қатысқаныңызға рақмет. Ойдан шығарылған жауап сақталды.",
+    network: "Серверден жауап келмеді. Жауаптарыңыз экранда қалды — қайталап көріңіз.",
+    loadError: "Сауалнама жүктелмеді. Интернетті тексеріп, қайталап көріңіз.",
+    notFound: "Сауалнама табылмады немесе сілтеме жарамсыз.", closed: "Жауап жинау аяқталды.", disabled: "Жауап жинау қазір өшірулі.",
+    rejected: "Жауап қабылданбады. Міндетті өрістерді тексеріңіз.",
+    thanks: "Жауап жіберілді", doneDemo: "Демонстрацияға қатысқаныңызға рақмет. Ойдан шығарылған жауап сақталды.", doneLive: "Рақмет! Жауабыңыз сақталды.",
   },
 };
 
@@ -58,6 +58,7 @@ export default function PublicSurvey({ token, personal = false }: { token: strin
   const [attempt, setAttempt] = useState(0);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const text = messages[language];
+  const isLive = survey?.collection_mode === "live";
   const unavailable = error === "notFound" || error === "closed" || error === "disabled" || error === "used" || error === "expired" || error === "revoked";
 
   useEffect(() => {
@@ -83,12 +84,12 @@ export default function PublicSurvey({ token, personal = false }: { token: strin
     if (!survey || !started || sendingRef.current) return;
     const invalid = answerErrors(survey.questions, answers, language); setFieldErrors(invalid);
     if (Object.keys(invalid).length) { setError("missing"); return; }
-    if (!acknowledged) { setError("acknowledge"); return; }
+    if (!isLive && !acknowledged) { setError("acknowledge"); return; }
     sendingRef.current = true; setSending(true); setError(null);
     try {
       await request(`/public/${personal ? "invitations" : "surveys"}/${encodeURIComponent(token)}/responses`, {
         method: "POST", anonymous: true,
-        body: { answers, language, synthetic_acknowledged: true },
+        body: { answers, language, synthetic_acknowledged: !isLive },
       });
       setSent(true);
     } catch (err) { setError(statusError(err, err instanceof ApiError ? "rejected" : personal ? "namedNetwork" : "network")); }
@@ -100,8 +101,8 @@ export default function PublicSurvey({ token, personal = false }: { token: strin
       <div className="language-switch" aria-label="Язык / Тіл"><button type="button" aria-pressed={language === "ru"} className={language === "ru" ? "active" : "secondary"} disabled={sending} onClick={() => { setLanguage("ru"); if (!unavailable) setError(null); setFieldErrors({}); }}>RU</button><button type="button" aria-pressed={language === "kk"} className={language === "kk" ? "active" : "secondary"} disabled={sending} onClick={() => { setLanguage("kk"); if (!unavailable) setError(null); setFieldErrors({}); }}>KZ</button></div>
     </header>
     <main className="content public-content">
-      <aside className="notice"><strong>{text.demo}</strong><p>{text.notice}</p></aside>
-      {loading ? <p role="status">{text.loading}</p> : sent ? <section className="panel" role="status"><h2>{text.thanks}</h2><p>{text.done}</p></section> : <>
+      {!isLive && <aside className="notice"><strong>{text.demo}</strong><p>{text.notice}</p></aside>}
+      {loading ? <p role="status">{text.loading}</p> : sent ? <section className="panel" role="status"><h2>{text.thanks}</h2><p>{isLive ? text.doneLive : text.doneDemo}</p></section> : <>
         {error && <p id="employee-form-error" ref={errorRef} tabIndex={-1} className="error" role="alert">{text[error]}</p>}
         {!survey && !unavailable && <button type="button" onClick={() => setAttempt((value) => value + 1)}>{text.retry}</button>}
         {survey && !unavailable && !started && <section className="panel stack"><span className="badge">{personal ? text.named : text.common}</span><h2>{survey.title}</h2>{survey.objective && <p>{survey.objective}</p>}{personal && <p><strong>{text.forPerson}: {survey.person_name}</strong></p>}<p className="privacy-copy">{survey.participation ? language === "ru" ? survey.participation.notice_ru : survey.participation.notice_kk : text.privacy}</p><div><button type="button" onClick={() => setStarted(true)}>{text.start}</button></div></section>}
@@ -109,7 +110,7 @@ export default function PublicSurvey({ token, personal = false }: { token: strin
           <section className="panel"><h2>{survey.title}</h2>{survey.objective && <p>{survey.objective}</p>}<p className="privacy-copy">{survey.participation ? language === "ru" ? survey.participation.notice_ru : survey.participation.notice_kk : text.privacy}</p>{personal && <p><strong>{text.forPerson}: {survey.person_name}</strong></p>}</section>
           <fieldset disabled={sending} className="stack editor-fields">
             <QuestionFields questions={survey.questions} answers={answers} onChange={setAnswers} language={language} prefix="employee" errors={fieldErrors} />
-            <label className="checkbox panel"><input id="employee-ack" type="checkbox" aria-describedby={error === "acknowledge" ? "employee-form-error" : undefined} checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />{text.ack}</label>
+            {!isLive && <label className="checkbox panel"><input id="employee-ack" type="checkbox" aria-describedby={error === "acknowledge" ? "employee-form-error" : undefined} checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />{text.ack}</label>}
             <div><button disabled={sending}>{sending ? text.sending : text.send}</button></div>
           </fieldset>
         </form>}
