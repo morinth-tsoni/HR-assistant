@@ -54,7 +54,8 @@ async def validation_error(_: Request, error: RequestValidationError) -> JSONRes
 @app.middleware("http")
 async def enforce_https_in_production(request: Request, call_next):
     try:
-        if is_production() and request.url.scheme != "https":
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        if is_production() and proto != "https" and request.url.path not in {"/api/health", "/api/ready"}:
             return JSONResponse(status_code=400, content={"detail": "HTTPS is required"})
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"

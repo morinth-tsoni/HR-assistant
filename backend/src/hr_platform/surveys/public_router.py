@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from hr_platform.auth.security import require_same_origin, token_digest
 from hr_platform.cases.models import SurveyInvitation
 from hr_platform.database import get_database_session
-from hr_platform.surveys.collection import require_synthetic_collection
+from hr_platform.surveys.collection import get_collection_mode, is_live_collection, require_synthetic_collection
 from hr_platform.surveys.models import Survey, SurveyResponse
 from hr_platform.surveys.participation import participation_notice
 from hr_platform.surveys.schemas import PublicResponseCreate, PublicSurveyRead, QuestionType, SurveyQuestion
@@ -57,10 +57,19 @@ def get_open_invitation(token: str, database: Session, *, lock: bool = False) ->
 
 
 def public_form(survey: Survey, person_name: str | None = None) -> PublicSurveyRead:
-    return PublicSurveyRead(title=survey.title, objective=survey.objective, questions=survey.published_questions, participation=survey.participation_notice or participation_notice(survey.collection_kind), person_name=person_name)
+    return PublicSurveyRead(
+        title=survey.title,
+        objective=survey.objective,
+        questions=survey.published_questions,
+        collection_mode=get_collection_mode(),
+        participation=survey.participation_notice or participation_notice(survey.collection_kind),
+        person_name=person_name,
+    )
 
 
 def validate_answers(survey: Survey, payload: PublicResponseCreate) -> dict:
+    if not is_live_collection() and not payload.synthetic_acknowledged:
+        raise HTTPException(status_code=422, detail="Only synthetic demonstration responses are allowed")
     questions = [SurveyQuestion.model_validate(item) for item in survey.published_questions]
     if payload.answers.keys() - {question.id for question in questions}:
         raise HTTPException(status_code=422, detail="Unknown question ID")

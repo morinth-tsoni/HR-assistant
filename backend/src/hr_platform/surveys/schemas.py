@@ -169,7 +169,7 @@ class PublicSurveyRead(BaseModel):
     title: str
     objective: str | None
     questions: list[SurveyQuestion]
-    collection_mode: Literal["synthetic"] = "synthetic"
+    collection_mode: Literal["synthetic", "live"] = "synthetic"
     participation: dict[str, str]
     person_name: str | None = None
 
@@ -179,7 +179,7 @@ class PublicResponseCreate(BaseModel):
 
     language: Literal["ru", "kk"]
     answers: dict[str, StrictInt | Annotated[str, Field(max_length=4000)] | Annotated[list[Annotated[str, Field(strict=True, max_length=64)]], Field(max_length=20)] | None] = Field(max_length=40)
-    synthetic_acknowledged: StrictBool
+    synthetic_acknowledged: StrictBool = False
 
     @field_validator("synthetic_acknowledged")
     @classmethod
