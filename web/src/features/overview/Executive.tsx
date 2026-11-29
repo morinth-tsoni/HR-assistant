@@ -309,7 +309,8 @@ export default function Executive() {
                               textAlign: "center",
                             }}
                           >
-                            🔒 {t("privacySmall")}
+                            <span aria-hidden="true">🔒 </span>
+                            <span>{t("privacySmall")}</span>
                           </div>
                         ) : (
                           <>
