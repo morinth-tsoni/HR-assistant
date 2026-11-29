@@ -1,3 +1,4 @@
+import Executive from "../features/overview/Executive";
 import { useState } from "react";
 import type { ShowcaseData } from "../features/demo/Showcase";
 import { Link, useSearchParams } from "react-router";
@@ -11,7 +12,6 @@ import { OverviewMeta, PeriodFilter, MetricValue, periodQuery, SourceSurvey } fr
 import type { DirectionData, Meta, Overview } from "../features/overview/types";
 import { directions } from "../features/surveys/directions";
 import { editable } from "../features/surveys/rules";
-import type { ActionPage } from "../features/actions/types";
 import type { Survey } from "../api";
 import styles from "./Workspace.module.css";
 import ui from "../features/overview/Overview.module.css";
@@ -61,20 +61,8 @@ export function Dashboard() {
   const overview = useWorkspaceQuery<Overview>("/overview");
   const surveys = useWorkspaceQuery<Survey[]>("/surveys");
   const showcase = useWorkspaceQuery<ShowcaseData>("/demo/showcase", demo);
-  const planned = useWorkspaceQuery<ActionPage>("/actions?status=planned&limit=1");
-  const ongoing = useWorkspaceQuery<ActionPage>("/actions?status=in_progress&limit=1");
   const stats = overview.error ? undefined : overview.data;
-  const surveyRows = surveys.error ? undefined : surveys.data;
   const counts = new Map(stats?.directions.flatMap(d => d.surveys.map(s => [s.id, s.response_count] as const)));
-  const openTasks = planned.data && ongoing.data && !planned.error && !ongoing.error
-    ? planned.data.total + ongoing.data.total : undefined;
-  const allTime = isKk ? "Барлық уақыт" : "За всё время";
-  const metrics = [
-    { label: isKk ? "Барлық сауалнамалар" : "Всего опросов", value: surveyRows?.length, context: allTime },
-    { label: isKk ? "Белсенді сауалнамалар" : "Активных опросов", value: surveyRows?.filter(s => s.status === "published").length, context: isKk ? "Жауап қабылдануда" : "Сейчас собирают ответы" },
-    { label: isKk ? "Алынған жауаптар" : "Получено ответов", value: stats?.directions.reduce((sum, d) => sum + d.response_count, 0), context: allTime },
-    { label: isKk ? "Ашық HR тапсырмалары" : "Открытых задач HR", value: openTasks, context: isKk ? "Жоспарда және жұмыста" : "В планах и в работе" },
-  ];
   const directionTitle = (scenario: string) => scenario === "exit"
     ? (isKk ? "Қызметкерлердің кетуі" : "Уход сотрудников")
     : t(directions.find(d => d.scenario === scenario)?.name ?? "historical");
@@ -102,6 +90,7 @@ export function Dashboard() {
           <Link className="button secondary" to="/surveys?status=closed">{isKk ? "Нәтижелерді көру" : "Посмотреть результаты"}</Link>
         </div>
       </header>
+      <Executive/>
       <nav className={ui.pillars} aria-label={t("chooseDirection")}>
         {directions.map((d) => {
           const data = stats?.directions.find(row => row.scenario === d.scenario);
@@ -123,16 +112,6 @@ export function Dashboard() {
           </Link>;
         })}
       </nav>
-      <section className={ui.kpiPanel} aria-label={isKk ? "Негізгі көрсеткіштер" : "Обзор показателей"}>
-        <div className={ui.kpiGrid}>
-          {metrics.map(m => <div key={m.label} className={ui.kpiItem}>
-            <span className={ui.kpiLabel}>{m.label}</span>
-            <strong className={ui.kpiValue}>{m.value ?? "—"}</strong>
-            <span className={ui.kpiSub}>{m.context}</span>
-          </div>)}
-        </div>
-        {(planned.error || ongoing.error) && <Failure error={planned.error ?? ongoing.error} retry={() => { void planned.refetch(); void ongoing.refetch(); }} />}
-      </section>
       <div className={ui.mainGrid}>
         <section className={ui.panelCard}>
           <div className={ui.panelHeader}><h2>{isKk ? "Назар аударуды қажет етеді" : "Что требует внимания"}</h2><Link to="/actions" className={ui.panelLink}>{t("actions")} →</Link></div>

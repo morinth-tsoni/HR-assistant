@@ -24,6 +24,12 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
       SESSION_SECRET: ${SESSION_SECRET:-development-only-session-secret-change-for-production}
+      EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-console}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       SURVEY_COLLECTION_MODE: ${SURVEY_COLLECTION_MODE:-disabled}
     command: ["sh", "-c", "alembic upgrade head && uvicorn hr_platform.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
     depends_on:

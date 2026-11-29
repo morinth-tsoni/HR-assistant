@@ -53,7 +53,7 @@ def verify_populated_migration(engine, config):
             assert list(connection.execute(select(table).order_by(table.c.id)).mappings()) == before[table.name]
         assert connection.scalar(text("SELECT count(*) FROM hr_users WHERE is_admin")) == 0
         assert connection.scalar(text("SELECT count(*) FROM surveys WHERE revision=1")) == 2
-        assert connection.scalar(text("SELECT count(*) FROM survey_responses WHERE invitation_id IS NULL")) == 2
+        assert connection.scalar(text("SELECT count(*) FROM survey_responses WHERE department IS NULL")) == 2
         assert connection.scalar(text("SELECT count(*) FROM surveys WHERE collection_kind='common' AND participation_notice IS NOT NULL AND public_token LIKE 'old-%'")) == 2
         moved = Table("hr_actions", MetaData(), autoload_with=connection)
         moved_rows = list(connection.execute(select(moved)).mappings())
@@ -94,10 +94,8 @@ def verify_postgres_constraints(engine):
         # surveys are used only to prove FK semantics, not to issue links.
         rejected(lambda: database.add(SurveyInvitation(case_id=case.id, survey_id="retention")))
         rejected(lambda: database.add(SurveyInvitation(case_id=case.id, survey_id="department_processes", token_hash="synthetic-hash")))
-        rejected(lambda: database.add(SurveyResponse(survey_id="department_processes", invitation_id=invitation.id, answers={}, language="ru")))
-        database.add(SurveyResponse(survey_id="retention", invitation_id=invitation.id, answers={}, language="ru"))
-        database.flush()
-        rejected(lambda: database.add(SurveyResponse(survey_id="retention", invitation_id=invitation.id, answers={}, language="ru")))
+        assert "invitation_id" not in SurveyResponse.__table__.columns
+        rejected(lambda: database.add(SurveyResponse(survey_id="missing", answers={}, language="ru")))
         database.rollback()
 
 
@@ -178,7 +176,7 @@ def verify_personal_concurrency(engine):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(lambda _: submit("duplicate-send", barrier), range(2))) == [201, 409]
     with Session(engine) as database:
-        assert database.scalar(select(func.count()).select_from(SurveyResponse).where(SurveyResponse.invitation_id == "duplicate-send")) == 1
+        assert database.scalar(select(func.count()).select_from(SurveyResponse).where(SurveyResponse.survey_id == "duplicate-send")) == 1
         assert database.get(SurveyInvitation, "duplicate-send").completed_at is not None
 
     # Prove the submit really waited on the same row lock, rather than relying on timing.
@@ -278,7 +276,7 @@ def verify_action_concurrency(engine):
     with Session(engine) as database:
         context = AuthenticatedContext(user=database.get(HRUser, "admin-1"), session=database.get(HRSession, "session-1"))
         response = database.scalar(select(SurveyResponse).where(SurveyResponse.survey_id == "duplicate-send"))
-        action = create_action(ActionCreate(request_id=uuid4(), survey_id="duplicate-send", source_kind="response", response_id=response.id, description="Synthetic early action"), context, database)
+        action = create_action(ActionCreate(request_id=uuid4(), survey_id="duplicate-send", source_kind="survey", description="Synthetic follow-up action"), context, database)
 
     def together(operation):
         barrier = Barrier(2)

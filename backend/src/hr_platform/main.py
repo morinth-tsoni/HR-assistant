@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import suppress
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import logging
@@ -38,7 +40,21 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     get_data_mode()
     with Session(get_database_engine()) as database:
         validate_database_mode(database)
-    yield
+    from hr_platform.automation.service import tick
+    async def scheduler():
+        while True:
+            try:
+                await asyncio.to_thread(tick)
+            except Exception as exc:
+                logger.error("Dispatch scheduler failed (%s)", type(exc).__name__)
+            await asyncio.sleep(60)
+    task = asyncio.create_task(scheduler())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(title="HR Platform API", version="0.1.0", lifespan=lifespan)
@@ -66,6 +82,12 @@ async def enforce_https_in_production(request: Request, call_next):
         return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
+from hr_platform.employees.router import router as employees_router
+from hr_platform.surveys.executive import router as executive_router
+from hr_platform.automation.router import router as automation_router
+app.include_router(automation_router)
+app.include_router(executive_router)
+app.include_router(employees_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(cases_router)
@@ -92,7 +114,7 @@ def readiness_check() -> JSONResponse:
         with Session(get_database_engine()) as database:
             validate_database_mode(database)
             revisions = set(database.scalars(text("SELECT version_num FROM alembic_version")))
-            if revisions != {"0012_demo_showcase"}:
+            if revisions != {"0014_dispatch"}:
                 raise RuntimeError("Database migrations are not current")
         return JSONResponse(content={"status": "ready"})
     except (RuntimeError, SQLAlchemyError):

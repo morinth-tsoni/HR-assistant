@@ -40,56 +40,56 @@ it("ведёт к источнику, сохраняет выполнение и
   open(); const state = await screen.findByLabelText("Статус");
   expect(screen.getByRole("link", { name: "Открыть источник →" }).getAttribute("href")).toBe(source.source_url);
   fireEvent.change(state, { target: { value: "completed" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
-  expect(await screen.findByText("Действие сохранено.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
+  expect(await screen.findByText("Задача сохранена.")).toBeTruthy();
   const patch = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH")![1]!;
   expect(patch.headers).toMatchObject({ "X-CSRF-Token": "csrf" }); expect(JSON.parse(String(patch.body))).toMatchObject({ status: "completed", effect_state: "not_assessed", observed_result: "", expected_revision: 1 });
-  fireEvent.click(screen.getByRole("button", { name: "KZ" })); expect(screen.getByLabelText("Әсерді бағалау")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "KZ" })); expect(screen.getByLabelText("Жақсарды ма?")).toBeTruthy();
 });
 
 it("валидация фокусирует наблюдение и отмену, не создавая запрос", async () => {
-  open(); fireEvent.change(await screen.findByLabelText("Оценка эффекта"), { target: { value: "observed" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
-  expect(await screen.findByText(/Проверьте описание/)).toBeTruthy(); expect(document.activeElement).toBe(screen.getByLabelText("Наблюдаемый результат"));
-  fireEvent.change(screen.getByLabelText("Наблюдаемый результат"), { target: { value: "Улучшений не видно" } });
+  open(); fireEvent.change(await screen.findByLabelText("Стало ли лучше?"), { target: { value: "observed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
+  expect(await screen.findByText(/Заполните описание/)).toBeTruthy(); expect(document.activeElement).toBe(screen.getByLabelText("Что изменилось на практике"));
+  fireEvent.change(screen.getByLabelText("Что изменилось на практике"), { target: { value: "Улучшений не видно" } });
   fireEvent.change(screen.getByLabelText("Статус"), { target: { value: "cancelled" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
-  expect(document.activeElement).toBe(screen.getByLabelText("Причина отмены")); expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
+  expect(document.activeElement).toBe(screen.getByLabelText("Почему отменили")); expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
 });
 
 it("при конфликте показывает поля коллеги, сохраняя локальные правки", async () => {
-  open(); fireEvent.change(await screen.findByLabelText("Описание действия"), { target: { value: "Мой следующий шаг" } });
+  open(); fireEvent.change(await screen.findByLabelText("Что нужно сделать"), { target: { value: "Мой следующий шаг" } });
   action = { ...action, description: "Правки коллеги", revision: 2 };
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
-  expect(await screen.findByText(/Действие изменилось/)).toBeTruthy(); expect(await screen.findByText("Правки коллеги")).toBeTruthy(); expect((screen.getByLabelText("Описание действия") as HTMLTextAreaElement).value).toBe("Мой следующий шаг");
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
+  expect(await screen.findByText(/Коллега обновил эту задачу/)).toBeTruthy(); expect(await screen.findByText("Правки коллеги")).toBeTruthy(); expect((screen.getByLabelText("Что нужно сделать") as HTMLTextAreaElement).value).toBe("Мой следующий шаг");
   vi.spyOn(window, "confirm").mockReturnValue(true);
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить мои поля поверх этой версии" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" })); expect(await screen.findByText("Действие сохранено.")).toBeTruthy(); expect(action.revision).toBe(3);
+  fireEvent.click(screen.getByRole("button", { name: "Оставить мой вариант" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" })); expect(await screen.findByText("Задача сохранена.")).toBeTruthy(); expect(action.revision).toBe(3);
 });
 
 it("потеря подтверждения создания блокирует правки и повторяет тот же UUID без дубля", async () => {
   loseAck = true; const router = open("/actions/new?survey_id=survey&source_kind=response&response_id=response");
-  fireEvent.change(await screen.findByLabelText("Описание действия"), { target: { value: "Новое действие по ответу" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
-  expect(await screen.findByText(/Подтверждение не получено/)).toBeTruthy(); expect((screen.getByLabelText("Описание действия").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
+  fireEvent.change(await screen.findByLabelText("Что нужно сделать"), { target: { value: "Новое действие по ответу" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
+  expect(await screen.findByText(/Ответ от сервера не пришёл/)).toBeTruthy(); expect((screen.getByLabelText("Что нужно сделать").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/actions/action"));
   const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"); expect(posts).toHaveLength(2); expect(posts[0][1]?.body).toBe(posts[1][1]?.body); expect(seen.size).toBe(1);
 });
 
 it("фильтры отправляются серверу, сохраняются в URL и восстанавливаются Back/Forward", async () => {
-  const router = open("/actions"); await screen.findByRole("heading", { name: record.description });
-  fireEvent.change(screen.getByLabelText("Найти по описанию"), { target: { value: "нет" } }); fireEvent.click(screen.getByRole("button", { name: "Применить фильтры" }));
-  expect(await screen.findByText("По этим фильтрам действий нет")).toBeTruthy(); expect(router.state.location.search).toContain("q=");
-  await act(() => router.navigate(-1)); expect(await screen.findByRole("heading", { name: record.description })).toBeTruthy();
-  await act(() => router.navigate(1)); expect(await screen.findByText("По этим фильтрам действий нет")).toBeTruthy();
+  const router = open("/actions"); await screen.findByText(record.description);
+  fireEvent.change(screen.getByLabelText("Поиск задачи"), { target: { value: "нет" } }); fireEvent.click(screen.getByRole("button", { name: "Найти" }));
+  expect(await screen.findByText("Ничего не нашлось")).toBeTruthy(); expect(router.state.location.search).toContain("q=");
+  await act(() => router.navigate(-1)); expect(await screen.findByText(record.description)).toBeTruthy();
+  await act(() => router.navigate(1)); expect(await screen.findByText("Ничего не нашлось")).toBeTruthy();
 });
 
 it.each([false, true])("401 сохраняет незавершённое действие только своему HR (смена: %s)", async (other) => {
-  status = 401; const router = open(); fireEvent.change(await screen.findByLabelText("Описание действия"), { target: { value: "Незавершённая помощь" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить действие" }));
+  status = 401; const router = open(); fireEvent.change(await screen.findByLabelText("Что нужно сделать"), { target: { value: "Незавершённая помощь" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить задачу" }));
   const dialog = await screen.findByRole("dialog"); userId = other ? "other" : "hr";
   fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "hr@example.test" } }); fireEvent.change(within(dialog).getByLabelText("Пароль"), { target: { value: "secret" } }); fireEvent.click(within(dialog).getByRole("button", { name: "Войти" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   if (other) { await waitFor(() => expect(router.state.location.pathname).toBe("/")); await act(() => router.navigate("/actions/action")); }
-  expect((await screen.findByLabelText("Описание действия") as HTMLTextAreaElement).value).toBe(other ? record.description : "Незавершённая помощь");
+  expect((await screen.findByLabelText("Что нужно сделать") as HTMLTextAreaElement).value).toBe(other ? record.description : "Незавершённая помощь");
 });

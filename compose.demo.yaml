@@ -22,6 +22,12 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set the standard database reference using .env.example}
       DEMO_DATABASE_URL: ${DEMO_DATABASE_URL:-postgresql+psycopg://hr_demo:local-demo-only@db:5432/hr_platform_demo}
       SESSION_SECRET: demo-only-session-secret-isolated-from-standard
+      EMAIL_DELIVERY_MODE: ${EMAIL_DELIVERY_MODE:-console}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       SURVEY_COLLECTION_MODE: synthetic
       WEB_ORIGIN: http://localhost:${DEMO_WEB_PORT:-5174}
     command: ["sh", "-c", "alembic upgrade head && uvicorn hr_platform.main:app --host 0.0.0.0 --port 8000 --no-access-log"]

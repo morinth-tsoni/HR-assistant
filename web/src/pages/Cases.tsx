@@ -15,13 +15,37 @@ import { Empty, Failure, Loading } from "../shared/ui/States";
 import { NavigationGuard } from "../shared/ui/NavigationGuard";
 import { ActionSection } from "../features/actions/ActionUI";
 import { PageHeading, DirectionTabs } from "./Workspace";
+import { SyncedEmployeeList } from "./DirectionEmployees";
 import styles from "./Workspace.module.css";
 
 const caseSchema = z.object({ case_type: z.enum(["onboarding", "exit"]), person_name: z.string().trim().min(1).max(120), event_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), department: z.string().max(120), context: z.string().max(2000), responsible_hr_id: z.string(), synthetic_acknowledged: z.boolean().refine(Boolean) });
 type CaseInput = z.infer<typeof caseSchema>;
 export function Cases({ direction }: { direction: Direction }) {
-  const { t, i18n } = useTranslation(); const query = useWorkspaceQuery<CaseRead[]>("/cases"); const rows = query.data?.filter((item) => item.case_type === direction.scenario) ?? [];
-  return <><PageHeading title={t(direction.name)} copy={t(direction.description)} /><DirectionTabs direction={direction} /><div className="actions" style={{ marginBottom: 24 }}><Link className="button" to={`/cases/new?scenario=${direction.scenario}`}>{t("collectNewCase")}</Link></div>{query.isPending ? <Loading /> : query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : rows.length === 0 ? <Empty title={t("noCases")} description={t("caseCreateCopy")} /> : <div className={styles.caseGrid}>{rows.map((item) => <article className={styles.caseCard} key={item.id}><h2>{item.person_name}</h2><p>{item.department ?? t("noDepartment")}</p><p>{t("eventDate")}: {new Intl.DateTimeFormat(i18n.language === "kk" ? "kk-KZ" : "ru-RU").format(new Date(item.event_date + "T12:00:00"))}</p><Link to={`/cases/${item.id}`}>{t("view")} →</Link></article>)}</div>}</>;
+  const { t, i18n } = useTranslation();
+  const query = useWorkspaceQuery<CaseRead[]>("/cases");
+  const rows = query.data?.filter((item) => item.case_type === direction.scenario) ?? [];
+  return (
+    <>
+      <PageHeading title={t(direction.name)} copy={t(direction.description)} />
+      <DirectionTabs direction={direction} />
+      <SyncedEmployeeList direction={direction} />
+      <div className="actions" style={{ marginBottom: 24 }}>
+        <Link className="button" to={`/cases/new?scenario=${direction.scenario}`}>{t("collectNewCase")}</Link>
+      </div>
+      {query.isPending ? <Loading /> : query.error ? <Failure error={query.error} retry={() => { void query.refetch(); }} /> : rows.length === 0 ? <Empty title={t("noCases")} description={t("caseCreateCopy")} /> : (
+        <div className={styles.caseGrid}>
+          {rows.map((item) => (
+            <article className={styles.caseCard} key={item.id}>
+              <h2>{item.person_name}</h2>
+              <p>{item.department ?? t("noDepartment")}</p>
+              <p>{t("eventDate")}: {new Intl.DateTimeFormat(i18n.language === "kk" ? "kk-KZ" : "ru-RU").format(new Date(item.event_date + "T12:00:00"))}</p>
+              <Link to={`/cases/${item.id}`}>{t("view")} →</Link>
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }
 export function CaseDetail() {
   const { id } = useParams(); const { t } = useTranslation(); const query = useWorkspaceQuery<CaseRead>(`/cases/${encodeURIComponent(id!)}`);

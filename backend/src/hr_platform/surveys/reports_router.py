@@ -10,7 +10,6 @@ from hr_platform.database import get_database_session, require_demo_database
 from hr_platform.settings import is_demo_mode
 from hr_platform.surveys.collection import require_synthetic_collection
 from hr_platform.surveys.models import Survey, SurveyResponse
-from hr_platform.cases.models import SurveyInvitation
 from hr_platform.surveys.analysis import eligible_responses
 from hr_platform.actions.legacy import replace_legacy_plan
 from hr_platform.surveys.report_schemas import ActionsRead, ActionsUpdate, CategoryUpdate, DemoResponseCreate, SurveyReport
@@ -45,8 +44,7 @@ def read_report(
     if demo:
         require_demo_database(database)
     responses = database.scalars(select(SurveyResponse).where(SurveyResponse.survey_id == survey.id).order_by(SurveyResponse.id)).all()
-    invitations = {row.id: row for row in database.scalars(select(SurveyInvitation).where(SurveyInvitation.survey_id == survey.id))} if survey.collection_kind == "personal" else {}
-    return build_report(survey, eligible_responses(survey, responses, invitations), demo_mode=demo)
+    return build_report(survey, eligible_responses(survey, responses), demo_mode=demo)
 
 
 @router.put("/{survey_id}/actions", response_model=ActionsRead)

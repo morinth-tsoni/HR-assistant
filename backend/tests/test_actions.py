@@ -28,16 +28,18 @@ async def test_early_action_shares_one_record_case_source_and_idempotent_history
     async with account(app, "hr@example.test") as hr, account(app, "peer@example.test") as peer, account(app, None) as employee:
         base, case, _, public = await prepare(hr)
         await employee.post(public + "/responses", json=VALID)
-        response = (await hr.get(base + "/responses")).json()[0]
-        body = command(response["survey_id"], source_kind="response", response_id=response["id"], expected_result="Выдать вымышленные доступы")
-        preview = await peer.get("/api/actions/source", params={key: body[key] for key in ("survey_id", "source_kind", "response_id")})
-        assert preview.status_code == 200 and preview.json()["case_id"] == case["id"]
+        assert (await hr.get(base + "/responses")).json() == []
+        survey_id = base.split("/")[-1]
+        rejected = await hr.post("/api/actions",json=command(survey_id,source_kind="response",response_id=str(uuid4())))
+        assert rejected.status_code == 409
+        await hr.post(base + "/close")
+        body = command(survey_id)
         created = await hr.post("/api/actions", json=body)
         assert created.status_code == 201
         action = created.json()
-        assert action["overdue"] and action["revision"] == 1 and action["case_id"] == case["id"]
-        assert action["source_url"] == f"/surveys/{response['survey_id']}/responses/{response['id']}"
-        assert (await hr.get(base)).json()["status"] == "published"
+        assert action["overdue"] and action["revision"] == 1 and action["case_id"] is None
+        assert action["source_url"] == base.removeprefix("/api")+"/results"
+        assert (await hr.get(base)).json()["status"] == "closed"
         assert (await hr.post("/api/actions", json=body)).json()["id"] == action["id"]
         assert (await hr.post("/api/actions", json={**body, "description": "Different contents"})).status_code == 409
         path = "/api/actions/" + action["id"]
@@ -51,9 +53,9 @@ async def test_early_action_shares_one_record_case_source_and_idempotent_history
         assert observed.status_code == 200 and observed.json()["status"] == "completed"
         reopened = (await hr.patch(path, json=update(observed.json(), status="in_progress"))).json()
         assert reopened["completed_at"] is None and reopened["overdue"]
-        rows = (await peer.get("/api/actions", params={"case_id": case["id"]})).json()
+        rows = (await peer.get("/api/actions", params={"survey_id": survey_id})).json()
         assert rows["total"] == 1 and rows["items"][0]["revision"] == 4
-        assert (await peer.get("/api/actions", params={"response_id": response["id"]})).json()["items"][0]["id"] == action["id"]
+        assert (await peer.get("/api/actions", params={"case_id": case["id"]})).json()["items"] == []
         history = (await peer.get(path + "/history")).json()
         assert [row["revision"] for row in history] == [4, 3, 2, 1]
         assert history[2]["snapshot"]["effect_state"] == "not_assessed" and history[1]["actor"] == "hr@example.test"
@@ -62,12 +64,14 @@ async def test_early_action_shares_one_record_case_source_and_idempotent_history
         with Session(engine) as database:
             assert database.scalar(select(func.count()).select_from(HRAction)) == 1
             assert database.scalar(select(func.count()).select_from(ActionEvent)) == 4
-            assert database.get(Survey, response["survey_id"]).action_plan == []
+            assert database.get(Survey, survey_id).action_plan == []
 
 
-async def test_theme_uses_exact_saved_version_and_cannot_forge_source(workspace):
-    app, _ = workspace
+async def test_theme_uses_exact_saved_version_and_cannot_forge_source(workspace, monkeypatch):
+    app, engine = workspace
     async with account(app, "hr@example.test") as hr, account(app, None) as employee:
+        from test_reports import enable_demo
+        enable_demo(engine, monkeypatch, hr)
         base, _, _, public = await prepare(hr)
         await employee.post(public + "/responses", json=VALID)
         await hr.post(base + "/close")

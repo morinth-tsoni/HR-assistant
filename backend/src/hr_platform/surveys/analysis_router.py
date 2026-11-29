@@ -65,7 +65,7 @@ def source_access(survey, database):
     demo = is_demo_mode()
     if demo:
         require_demo_database(database)
-    return demo or survey.collection_kind == "personal"
+    return demo
 
 
 @router.get("/{survey_id}/analysis")

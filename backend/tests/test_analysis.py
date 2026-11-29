@@ -48,15 +48,18 @@ async def test_four_types_live_bases_periods_and_small_samples(workspace):
         assert (await hr.get(base + "/analysis?date_from=wrong")).status_code == 422
 
 
-async def test_named_sources_manual_versions_conflict_and_idempotent_retry(workspace):
+async def test_named_sources_manual_versions_conflict_and_idempotent_retry(workspace, monkeypatch):
     app, engine = workspace
     async with account(app, "hr@example.test") as hr, account(app, "peer@example.test") as peer, account(app, None) as employee:
+        from test_reports import enable_demo
+        enable_demo(engine, monkeypatch, hr)
+        enable_demo(engine, monkeypatch, peer)
         base, case, _, public = await prepare(hr)
         assert (await employee.post(public + "/responses", json=VALID)).status_code == 201
         live = (await hr.get(base + "/analysis")).json()
-        assert live["case_count"] == 1 and live["questions"][0]["mean"] is None
+        assert live["case_count"] is None and live["questions"][0]["mean"] is None
         source = next(item for item in live["evidence"] if item["question_id"] == "text")
-        assert source["case_id"] == case["id"] and source["person_name"] == "Вымышленная Анна"
+        assert source["case_id"] is None and source["person_name"] is None
         await hr.post(base + "/close")
         snapshot = (await hr.get(base + "/analysis")).json()
         assert snapshot["fingerprint"] != live["fingerprint"]
@@ -67,7 +70,7 @@ async def test_named_sources_manual_versions_conflict_and_idempotent_retry(works
         saved = await hr.post(base + "/analysis/versions", json=request)
         assert saved.status_code == 201
         first = saved.json()
-        assert first["themes"][0]["comment_count"] == 1 and first["themes"][0]["case_count"] == 1
+        assert first["themes"][0]["comment_count"] == 1 and first["themes"][0]["case_count"] is None
         assert (await hr.post(base + "/analysis/versions", json=request)).json()["id"] == first["id"]
         assert (await hr.post(base + "/analysis/versions", json={**request, "summary": "Altered request"})).status_code == 409
         assert (await peer.post(base + "/analysis/versions", json=payload(snapshot))).status_code == 409
@@ -87,9 +90,11 @@ async def test_named_sources_manual_versions_conflict_and_idempotent_retry(works
 
 
 @pytest.mark.parametrize("refs", [[{"response_id": "foreign", "question_id": "text"}], [{"response_id": "REAL", "question_id": "optional"}], [{"response_id": "REAL", "question_id": "text"}] * 2])
-async def test_unrelated_missing_or_duplicate_theme_sources_are_rejected(workspace, refs):
-    app, _ = workspace
+async def test_unrelated_missing_or_duplicate_theme_sources_are_rejected(workspace, refs, monkeypatch):
+    app, engine = workspace
     async with account(app, "hr@example.test") as hr, account(app, None) as employee:
+        from test_reports import enable_demo
+        enable_demo(engine, monkeypatch, hr)
         base, _, _, public = await prepare(hr)
         await employee.post(public + "/responses", json=VALID)
         await hr.post(base + "/close")
@@ -161,6 +166,6 @@ async def test_orphan_personal_records_are_explicitly_excluded_from_both_reports
             database.add(SurveyResponse(survey_id=base.split("/")[-1], language="ru", answers=VALID["answers"]))
             database.commit()
         snapshot = (await hr.get(base + "/analysis")).json()
-        assert snapshot["excluded_count"] == 1 and snapshot["total_responses"] == snapshot["case_count"] == 1
+        assert snapshot["excluded_count"] == 0 and snapshot["total_responses"] == 2 and snapshot["case_count"] is None
         await hr.post(base + "/close")
-        assert (await hr.get(base + "/report")).json()["total_responses"] == 1
+        assert (await hr.get(base + "/report")).json()["total_responses"] == 2

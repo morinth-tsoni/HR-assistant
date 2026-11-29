@@ -25,12 +25,13 @@ class JobCreate(BaseModel):
     language: Literal["ru", "kk"]
     expected_revision: int = Field(ge=1, strict=True)
     source_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    department: str | None = Field(default=None,min_length=1,max_length=120)
     date_from: date | None = None
     date_to: date | None = None
 
     @model_validator(mode="after")
     def shape(self):
-        if self.kind == "questions" and any(value is not None for value in (self.source_fingerprint, self.date_from, self.date_to)):
+        if self.kind == "questions" and any(value is not None for value in (self.source_fingerprint, self.date_from, self.date_to, self.department)):
             raise ValueError("Question proposals do not take an analysis period")
         if self.kind == "analysis" and not self.source_fingerprint:
             raise ValueError("Analysis requires its source fingerprint")
@@ -39,7 +40,7 @@ class JobCreate(BaseModel):
         return self
 
 
-def input_basis(survey, kind, database, *, date_from=None, date_to=None):
+def input_basis(survey, kind, database, *, date_from=None, date_to=None, department=None):
     if kind == "questions":
         if survey.status != "draft":
             raise HTTPException(409, "AI question proposals require a draft")
@@ -49,7 +50,12 @@ def input_basis(survey, kind, database, *, date_from=None, date_to=None):
         return basis, {"title": survey.title, "objective": survey.objective, "company_context": survey.company_context or "", "questions": deepcopy(survey.questions)}, {}, None
     if survey.status != "closed":
         raise HTTPException(409, "Close collection before requesting final AI analysis")
-    snapshot = calculate_analysis(survey, database, date_from=date_from, date_to=date_to, visible_sources=True)
+    snapshot = calculate_analysis(survey, database, date_from=date_from, date_to=date_to, visible_sources=True, department=department)
+    if department:
+        if snapshot["total_responses"] < snapshot["minimum_group_size"]:
+            raise HTTPException(409, "Small department cohort")
+        snapshot["department"] = department
+        snapshot["evidence"] = []
     originals = list(dict.fromkeys(row["response_id"] for row in snapshot["evidence"]))
     aliases = {original: f"response_{index + 1:04d}" for index, original in enumerate(originals)}
     evidence = [{"response_id": aliases[row["response_id"]], "question_id": row["question_id"], "state": row["state"], "value": row["value"], "language": row["language"]} for row in snapshot["evidence"]]
@@ -61,7 +67,7 @@ def source_current(job, survey, database):
     if job.prompt_signature != prompt_signature(job.kind) or job.survey_revision != survey.revision:
         return False
     try:
-        basis, _, _, source = input_basis(survey, job.kind, database, date_from=date.fromisoformat(job.snapshot["period"]["date_from"]) if job.kind == "analysis" and job.snapshot["period"]["date_from"] else None, date_to=date.fromisoformat(job.snapshot["period"]["date_to"]) if job.kind == "analysis" and job.snapshot["period"]["date_to"] else None)
+        basis, _, _, source = input_basis(survey, job.kind, database, department=job.snapshot.get("department"), date_from=date.fromisoformat(job.snapshot["period"]["date_from"]) if job.kind == "analysis" and job.snapshot["period"]["date_from"] else None, date_to=date.fromisoformat(job.snapshot["period"]["date_to"]) if job.kind == "analysis" and job.snapshot["period"]["date_to"] else None)
         return source == job.source_fingerprint and fingerprint(job.kind, job.language, basis) == job.input_fingerprint
     except HTTPException:
         return False
@@ -114,7 +120,7 @@ def create_job(survey_id, payload, context, database):
     active = database.scalar(select(AIJob).where(AIJob.survey_id == survey_id, AIJob.kind == payload.kind, AIJob.state.in_(ACTIVE_STATES)))
     if active:
         raise HTTPException(409, "An AI job for this survey is already active")
-    basis, snapshot, mapping, source = input_basis(survey, payload.kind, database, date_from=payload.date_from, date_to=payload.date_to)
+    basis, snapshot, mapping, source = input_basis(survey, payload.kind, database, date_from=payload.date_from, date_to=payload.date_to, department=payload.department)
     if source != payload.source_fingerprint:
         raise HTTPException(409, "The analysis basis changed; refresh before requesting AI")
     try:

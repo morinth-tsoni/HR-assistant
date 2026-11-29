@@ -1,3 +1,6 @@
+import Automation from "./pages/Automation";
+import DirectionEmployees from "./pages/DirectionEmployees";
+import Employees from "./pages/Employees";
 import { lazy, Suspense, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, createMemoryRouter, Navigate, Outlet, useParams, useSearchParams } from "react-router";
@@ -30,8 +33,13 @@ export function createAppRouter(entries?: string[]) {
     { element: <SessionProvider><Outlet /></SessionProvider>, children: [
       { path: "/login", element: <Login /> },
       { element: <Shell />, errorElement: <NotFound />, children: [
-        { path: "/", element: <Dashboard /> }, { path: "/surveys", element: <SurveyList /> },
-        ...directions.flatMap((direction) => [{ path: direction.path, element: <DirectionPage direction={direction} /> }, { path: `${direction.path}/surveys`, element: <SurveyList direction={direction} /> }, ...(direction.scenario !== "pulse" ? [{ path: `${direction.path}/cases`, element: <Cases direction={direction} /> }] : [])]),
+        { path: "/employees", element: <Employees /> }, { path: "/automation", element: <Automation /> }, { path: "/", element: <Dashboard /> }, { path: "/surveys", element: <SurveyList /> },
+        ...directions.flatMap((direction) => [
+          { path: direction.path, element: <DirectionPage direction={direction} /> },
+          { path: `${direction.path}/employees`, element: <DirectionEmployees direction={direction} /> },
+          { path: `${direction.path}/surveys`, element: <SurveyList direction={direction} /> },
+          ...(direction.scenario !== "pulse" ? [{ path: `${direction.path}/cases`, element: <Cases direction={direction} /> }] : []),
+        ]),
         { path: "/surveys/new", element: <Suspense fallback={<Loading />}><NewSurvey /></Suspense> }, { path: "/surveys/:id/:tab?", element: <SurveyRoute /> },
         { path: "/cases/new", element: <CaseFormRoute /> }, { path: "/cases/:id/edit", element: <CaseFormRoute /> }, { path: "/cases/:id", element: <CaseDetail /> }, { path: "/surveys/:id/responses/:responseId", element: <NamedResponsePage /> }, { path: "/actions", element: <Actions /> }, { path: "/actions/new", element: <ActionRoute /> }, { path: "/actions/:id", element: <ActionRoute /> },
         { path: "/settings", element: <Navigate to="/settings/company" replace /> }, { path: "/settings/:tab", element: <Settings /> },

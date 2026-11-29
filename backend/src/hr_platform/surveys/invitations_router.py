@@ -30,7 +30,7 @@ def locked_invitation(survey_id: str, invitation_id: str, revision: int, databas
     survey = get_company_survey(survey_id, database, lock=True)
     if survey.collection_kind != "personal" or survey.status != "published":
         raise HTTPException(status_code=409, detail="Personal links require an open personal collection")
-    invitation = database.scalar(select(SurveyInvitation).where(SurveyInvitation.id == invitation_id, SurveyInvitation.survey_id == survey_id).with_for_update())
+    invitation = database.scalar(select(SurveyInvitation).where(SurveyInvitation.id == invitation_id, SurveyInvitation.case_id.is_not(None), SurveyInvitation.survey_id == survey_id).with_for_update())
     if invitation is None:
         raise HTTPException(status_code=404, detail="Invitation not found")
     if invitation.link_revision != revision:
@@ -47,6 +47,8 @@ def issue_link(survey_id: str, invitation_id: str, payload: IssueLink, context: 
     raw = new_token()
     invitation.token_hash = token_digest(raw)
     invitation.link_revision += 1
+    invitation.issued_at = datetime.now(UTC)
+    invitation.department = case.department
     invitation.person_name_snapshot = case.person_name
     invitation.issued_by_id = context.user.id
     invitation.revoked_at = None
@@ -78,35 +80,23 @@ def revoke_invitation(survey_id: str, invitation_id: str, payload: LinkRevision,
 @router.get("/{survey_id}/collection")
 def collection_state(survey_id: str, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)) -> dict:
     survey = get_company_survey(survey_id, database)
-    invitations = list(database.scalars(select(SurveyInvitation).where(SurveyInvitation.survey_id == survey_id).order_by(SurveyInvitation.created_at, SurveyInvitation.id)))
+    invitations = list(database.scalars(select(SurveyInvitation).where(SurveyInvitation.survey_id == survey_id, SurveyInvitation.case_id.is_not(None)).order_by(SurveyInvitation.created_at, SurveyInvitation.id)))
     items = []
     for invitation in invitations:
         item = serialize_invitation(invitation, database).model_dump(mode="json")
-        item["person_name"] = get_case(invitation.case_id, database).person_name
+        item["person_name"] = invitation.person_name_snapshot or (get_case(invitation.case_id, database).person_name if invitation.case_id else None)
         items.append(item)
     return {"survey_id": survey_id, "collection_kind": survey.collection_kind, "response_count": database.scalar(select(func.count()).select_from(SurveyResponse).where(SurveyResponse.survey_id == survey_id)), "invitations": items}
 
 
-def named_response(survey_id: str, response_id: str, database: Session) -> dict:
-    survey = get_company_survey(survey_id, database)
-    if survey.collection_kind != "personal":
-        raise HTTPException(status_code=403, detail="Individual responses are available only for named collection")
-    row = database.execute(select(SurveyResponse, SurveyInvitation).join(SurveyInvitation, SurveyResponse.invitation_id == SurveyInvitation.id).where(SurveyResponse.id == response_id, SurveyResponse.survey_id == survey_id)).first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Response not found")
-    response, invitation = row
-    return {"id": response.id, "survey_id": survey_id, "survey_title": survey.title, "case_id": invitation.case_id, "person_name": invitation.person_name_snapshot, "submitted_at": response.submitted_at, "language": response.language, "questions": survey.published_questions, "answers": response.answers}
-
-
 @router.get("/{survey_id}/responses/{response_id}")
-def read_named_response(survey_id: str, response_id: str, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)) -> dict:
-    return named_response(survey_id, response_id, database)
+def read_named_response(survey_id: str, response_id: str, _: AuthenticatedContext = Depends(get_authenticated_context)):
+    raise HTTPException(404, "Response not found")
 
 
 @router.get("/{survey_id}/responses")
-def list_named_responses(survey_id: str, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)) -> list[dict]:
+def list_named_responses(survey_id: str, _: AuthenticatedContext = Depends(get_authenticated_context), database: Session = Depends(get_database_session)):
     survey = get_company_survey(survey_id, database)
     if survey.collection_kind != "personal":
-        raise HTTPException(status_code=403, detail="Individual responses are available only for named collection")
-    ids = database.scalars(select(SurveyResponse.id).where(SurveyResponse.survey_id == survey_id).order_by(SurveyResponse.submitted_at, SurveyResponse.id))
-    return [named_response(survey_id, response_id, database) for response_id in ids]
+        raise HTTPException(403, "Anonymous collection")
+    return []

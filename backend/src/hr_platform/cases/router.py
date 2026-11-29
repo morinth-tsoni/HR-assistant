@@ -53,7 +53,7 @@ class InvitationRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    case_id: str
+    case_id: str | None
     survey_id: str
     created_at: datetime
     expires_at: datetime | None
@@ -74,7 +74,6 @@ def serialize_invitation(invitation: SurveyInvitation, database: Session) -> Inv
     result.survey_title = survey.title
     result.survey_status = survey.status
     result.issued = invitation.token_hash is not None
-    result.response_id = database.scalar(select(SurveyResponse.id).where(SurveyResponse.invitation_id == invitation.id))
     expiry = invitation.expires_at
     if expiry is not None and expiry.tzinfo is None:
         expiry = expiry.replace(tzinfo=UTC)

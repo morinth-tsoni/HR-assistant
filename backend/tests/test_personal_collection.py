@@ -57,21 +57,20 @@ async def test_four_types_follow_frozen_contract_and_named_answers_are_immediate
         with Session(engine) as database:
             response = database.scalar(select(SurveyResponse))
             assert response.answers == {"scale": 0, "text": "Вымышленный ответ", "single": "tools", "multi": ["support", "tools"]}
-            assert response.invitation_id == (invitation["id"] if invitation else None)
+            assert "invitation_id" not in response.__table__.columns
             response_id = response.id
         assert (await employee.get(base + "/responses")).status_code == 401
         assert (await hr.get(base)).json()["status"] == "published"
         if case:
             detail = await peer.get(base + "/responses/" + response_id)
-            assert detail.status_code == 200 and detail.json()["person_name"] == "Вымышленная Анна"
-            assert detail.json()["questions"] == form.json()["questions"]
-            assert (await peer.get(base + "/responses")).json()[0]["id"] == response_id
+            assert detail.status_code == 404
+            assert (await peer.get(base + "/responses")).json() == []
             assert (await employee.post(public + "/responses", json=VALID)).status_code == 409
             assert (await employee.get(public)).json()["detail"] == "invitation_used"
             assert (await hr.post(base + f"/invitations/{invitation['id']}/issue", json={"expected_revision": 1})).status_code == 409
             assert (await hr.get(base + "/responses/missing")).status_code == 404
             history = (await hr.get(f"/api/cases/{case['id']}")).json()["invitations"][0]
-            assert history["status"] == "completed" and history["response_id"] == response_id
+            assert history["status"] == "completed" and history["response_id"] is None
         else:
             assert (await hr.get(base + "/responses")).status_code == 403
             assert (await employee.post(public + "/responses", json=VALID)).status_code == 201  # Shared link is not a unique person count.
@@ -181,8 +180,8 @@ async def test_multiple_people_and_repeated_case_stages_keep_separate_histories(
         assert (await employee.get(second_public)).json()["person_name"] == "Другой вымышленный участник"
         assert (await employee.post(second_public + "/responses", json=VALID)).status_code == 201
         rows = (await hr.get(base + "/responses")).json()
-        assert {row["case_id"] for row in rows} == {case["id"], second_case["id"]}
-        assert (await hr.get(next_base + "/responses/" + rows[0]["id"])).status_code == 404
+        assert rows == []
+        assert (await hr.get(next_base + "/responses/" + invitation["id"])).status_code == 404
         history = (await hr.get(f"/api/cases/{case['id']}")).json()["invitations"]
         assert {row["id"] for row in history} == {invitation["id"], later["id"]}
         assert (await hr.post(next_base + f"/invitations/{later['id']}/issue", json={"expected_revision": 0})).status_code == 409  # Draft.

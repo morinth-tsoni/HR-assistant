@@ -43,7 +43,8 @@ class GeminiProbe:
         self._opener = opener if opener is not None else build_opener(NoRedirect())
 
     def generate(self, kind: str, language: str, basis: dict) -> Generation:
-        body = build_request(kind, language, basis)
+        from hr_platform.ai.pii import provider_basis
+        body = build_request(kind, language, provider_basis(basis))
         request = Request(
             f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
             data=canonical(body).encode("utf-8"), method="POST",

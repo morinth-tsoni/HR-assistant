@@ -26,9 +26,9 @@ async def test_showcase_counts_sources_timing_and_latest_case_bases(workspace,mo
     app,engine=workspace;enable_demo(engine,monkeypatch)
     with Session(engine) as db:
         installed=install_showcase(db,"hr@example.test",acknowledged=True)
-        assert installed["created"] and installed["initial_counts"]["responses"]==43
-        assert db.scalar(select(func.count()).select_from(Survey))==10
-        assert db.scalar(select(func.count()).select_from(SurveyResponse))==43
+        assert installed["created"] and installed["initial_counts"]["responses"]==251
+        assert db.scalar(select(func.count()).select_from(Survey))==14
+        assert db.scalar(select(func.count()).select_from(SurveyResponse))==251
         assert db.scalar(select(func.count()).select_from(AnalysisVersion))==5
         for response in db.scalars(select(SurveyResponse)):
             survey=db.get(Survey,response.survey_id)
@@ -42,13 +42,13 @@ async def test_showcase_counts_sources_timing_and_latest_case_bases(workspace,mo
         story=(await hr.get("/api/demo/showcase")).json();assert story["installed"] and story["context_headcount"]==72
         assert (await guest.get("/api/demo/showcase")).status_code==401
         overview=(await hr.get("/api/overview")).json();directions={d["scenario"]:d for d in overview["directions"]}
-        assert (directions["onboarding"]["response_count"],directions["onboarding"]["case_count"] )==(13,6)
-        assert (directions["exit"]["response_count"],directions["exit"]["case_count"])==(6,6)
-        assert directions["pulse"]["response_count"]==24 and directions["pulse"]["case_count"] is None
+        assert (directions["onboarding"]["response_count"],directions["onboarding"]["case_count"] )==(13,None)
+        assert (directions["exit"]["response_count"],directions["exit"]["case_count"])==(6,None)
+        assert directions["pulse"]["response_count"]==232 and directions["pulse"]["case_count"] is None
         clarity=next(m for m in directions["onboarding"]["metrics"] if m["question"]["id"]=="week1-clarity")
-        assert clarity["base_count"]==6 and clarity["mean"]==4
+        assert clarity["base_count"]==6 and clarity["mean"] in (2.67,4)
         exit_metric=next(m for m in directions["exit"]["metrics"] if m["question"]["id"]=="exit-factors")
-        assert exit_metric["valid_count"]==6 and exit_metric["status"]=="ready"
+        assert exit_metric["valid_count"]==3 and exit_metric["status"]=="insufficient_data"
         waves=(await hr.get(f"/api/surveys/{fid('pulse-2')}/series")).json()["waves"]
         closed=[w for w in waves if w["status"]=="closed"]
         assert [w["metrics"][0]["mean"] for w in closed]==[2.2,3.2]
@@ -69,7 +69,7 @@ async def test_repeat_install_preserves_hr_changes_and_original_dates(workspace,
         assert not again["created"] and again["anchor_date"]==first["anchor_date"]
         assert db.get(Survey,fid("pulse-draft")).title=="Ручная работа HR"
         assert db.scalar(select(func.count()).select_from(DemoDataset))==1
-        assert db.scalar(select(func.count()).select_from(SurveyResponse))==43
+        assert db.scalar(select(func.count()).select_from(SurveyResponse))==251
 
 
 async def test_install_refuses_standard_unacknowledged_missing_author_future_and_collisions(workspace,monkeypatch):

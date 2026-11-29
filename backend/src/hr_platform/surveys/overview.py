@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from hr_platform.actions.models import HRAction
 from hr_platform.auth.dependencies import AuthenticatedContext, get_authenticated_context
-from hr_platform.cases.models import SurveyCase, SurveyInvitation
+from hr_platform.cases.models import SurveyCase
 from hr_platform.database import get_database_session
 from hr_platform.surveys.analysis import eligible_responses, utc
 from hr_platform.surveys.metrics import METHOD_VERSION, MINIMUM_GROUP_SIZE, answer_state, question_metrics
@@ -36,8 +36,7 @@ def build_overview(database, date_from=None, date_to=None):
     raw = defaultdict(list)
     for row in database.scalars(query.order_by(SurveyResponse.submitted_at, SurveyResponse.id)):
         raw[row.survey_id].append(row)
-    invitations = {row.id: row for row in database.scalars(select(SurveyInvitation).join(Survey, Survey.id == SurveyInvitation.survey_id).where(Survey.scenario.in_(SCENARIOS)))}
-    eligible = {survey.id: eligible_responses(survey, raw[survey.id], invitations) for survey in surveys}
+    eligible = {survey.id: eligible_responses(survey, raw[survey.id]) for survey in surveys}
     eligible_by_id = {row.id: row for rows in eligible.values() for row in rows}
     latest = {}
     for version in database.scalars(select(AnalysisVersion).join(Survey, Survey.id == AnalysisVersion.survey_id).where(Survey.scenario.in_(SCENARIOS)).order_by(AnalysisVersion.survey_id, AnalysisVersion.revision.desc())):
@@ -67,7 +66,6 @@ def build_overview(database, date_from=None, date_to=None):
     for scenario in SCENARIOS:
         members = [survey for survey in surveys if survey.scenario == scenario]
         rows = [row for survey in members for row in eligible[survey.id]]
-        cases = {invitations[row.invitation_id].case_id for row in rows if row.invitation_id in invitations}
         groups = {}
         for survey in members:
             if survey.status == "draft" or not eligible[survey.id]:
@@ -75,20 +73,15 @@ def build_overview(database, date_from=None, date_to=None):
             for raw_question in survey.published_questions or []:
                 question = SurveyQuestion.model_validate(raw_question)
                 # Personal pooling never crosses a series or a changed question/context.
-                key = json.dumps([survey.series_id or survey.id if survey.collection_kind == "personal" else survey.id, signature(raw_question), survey.objective or "", survey.company_context or ""], sort_keys=True, ensure_ascii=False)
+                key = json.dumps([survey.id, signature(raw_question), survey.objective or "", survey.company_context or ""], sort_keys=True, ensure_ascii=False)
                 group = groups.setdefault(key, {"question": question, "rows": [], "personal": survey.collection_kind == "personal"})
                 group["rows"].extend(eligible[survey.id])
         metrics = []
         for group in groups.values():
             group_rows = group["rows"]
-            if group["personal"]:
-                selected = {}
-                for row in sorted(group_rows, key=lambda row: (utc(row.submitted_at), row.id)):
-                    selected[invitations[row.invitation_id].case_id] = row
-                group_rows = list(selected.values())
             metric = question_metrics(group["question"], [row.answers for row in group_rows])
             source_surveys = sorted({row.survey_id for row in group_rows})
-            metrics.append({**metric, "unit": "cases" if group["personal"] else "submissions", "base_count": len(group_rows), "survey_ids": source_surveys, "survey_titles": [by_id[key].title for key in source_surveys], "sources": [{"survey_id": row.survey_id, "response_id": row.id, "case_id": invitations[row.invitation_id].case_id} for row in group_rows] if group["personal"] else []})
+            metrics.append({**metric, "unit": "submissions", "base_count": len(group_rows), "survey_ids": source_surveys, "survey_titles": [by_id[key].title for key in source_surveys], "sources": []})
         themes = []
         for survey in members:
             version = latest.get(survey.id)
@@ -107,9 +100,8 @@ def build_overview(database, date_from=None, date_to=None):
                 if not refs and not metric_only:
                     continue
                 response_ids = {row.id for row, _ in refs}
-                theme_cases = {invitations[row.invitation_id].case_id for row, _ in refs if row.invitation_id in invitations}
-                themes.append({"id": theme["id"], "title": theme["title"], "description": theme.get("description", ""), "survey_id": survey.id, "survey_title": survey.title, "revision": version.revision, "response_count": len(response_ids), "comment_count": sum(question.type == "text" for _, question in refs), "case_count": len(theme_cases) if scenario != "pulse" and refs else None, "metric_source_count": len(theme.get("metric_sources", [])) if version.snapshot.get("period") == period else 0, "href": f"/surveys/{survey.id}/results?version={version.revision}#theme-{theme['id']}"})
-        directions.append({"scenario": scenario, "response_count": len(rows), "case_count": len(cases) if scenario != "pulse" else None, "workspace_case_count": case_counts[scenario] if scenario != "pulse" else None, "unidentified_response_count": sum(len(eligible[s.id]) for s in members if s.collection_kind == "common"), "excluded_count": sum(len(raw[s.id]) - len(eligible[s.id]) for s in members), "active_count": sum(s.status == "published" for s in members), "draft_count": sum(s.status == "draft" for s in members), "closed_count": sum(s.status == "closed" for s in members), "metrics": metrics, "themes": themes, "surveys": [{"id": s.id, "title": s.title, "status": s.status, "series_id": s.series_id, "response_count": len(eligible[s.id]), "case_count": len({invitations[r.invitation_id].case_id for r in eligible[s.id] if r.invitation_id in invitations}) if scenario != "pulse" else None} for s in members]})
+                themes.append({"id": theme["id"], "title": theme["title"], "description": theme.get("description", ""), "survey_id": survey.id, "survey_title": survey.title, "revision": version.revision, "response_count": len(response_ids), "comment_count": sum(question.type == "text" for _, question in refs), "case_count": None, "metric_source_count": len(theme.get("metric_sources", [])) if version.snapshot.get("period") == period else 0, "href": f"/surveys/{survey.id}/results?version={version.revision}#theme-{theme['id']}"})
+        directions.append({"scenario": scenario, "response_count": len(rows), "case_count": None, "workspace_case_count": case_counts[scenario] if scenario != "pulse" else None, "unidentified_response_count": sum(len(eligible[s.id]) for s in members if s.collection_kind == "common"), "excluded_count": sum(len(raw[s.id]) - len(eligible[s.id]) for s in members), "active_count": sum(s.status == "published" for s in members), "draft_count": sum(s.status == "draft" for s in members), "closed_count": sum(s.status == "closed" for s in members), "metrics": metrics, "themes": themes, "surveys": [{"id": s.id, "title": s.title, "status": s.status, "series_id": s.series_id, "response_count": len(eligible[s.id]), "case_count": None} for s in members]})
     work = sorted(surveys, key=lambda s: ({"published": 0, "draft": 1, "closed": 2}[s.status], -utc(s.updated_at).timestamp(), s.id))
     return {"period": period, "generated_at": now.isoformat(), "method_version": METHOD_VERSION, "minimum_group_size": MINIMUM_GROUP_SIZE, "directions": directions, "signals_total": len(signals), "signals": signals[:20], "work_total": len(work), "work": [{"id": s.id, "title": s.title, "scenario": s.scenario, "status": s.status, "href": f"/surveys/{s.id}/{'collection' if s.status == 'published' else 'questions' if s.status == 'draft' else 'results'}"} for s in work[:10]], "actions_total": len(action_rows), "actions": action_rows[:10]}
 

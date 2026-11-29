@@ -18,6 +18,8 @@ const directionItems: NavItem[] = [
   { to: "/exits", icon: "exits", label: "exits" },
 ];
 const toolItems: NavItem[] = [
+  { to: "/automation", icon: "mail", label: "automation" },
+  { to: "/employees", icon: "users", label: "directory" },
   { to: "/surveys", icon: "search", label: "allSurveys" },
   { to: "/actions", icon: "actions", label: "actions" },
 ];
@@ -116,7 +118,7 @@ export default function Shell() {
       <aside className={styles.sidebar}>
         <Link to="/" className="brand">
           <span className="brand-mark"><Icon name="overview" /></span>
-          HR Feedback
+          Kadro
         </Link>
         <Navigation />
       </aside>
@@ -132,7 +134,7 @@ export default function Shell() {
               <Dialog.Overlay className="dialog-overlay" />
               <Dialog.Content className={styles.mobileMenu}>
                 <div className={styles.mobileHeading}>
-                  <Dialog.Title>HR Feedback</Dialog.Title>
+                  <Dialog.Title>Kadro</Dialog.Title>
                   <Dialog.Close asChild>
                     <button className="secondary icon-button" aria-label={t("closeMenu")}>
                       <Icon name="close" />

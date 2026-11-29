@@ -81,14 +81,7 @@ def check_source(payload, survey, database):
             proposal = proposals[payload.ai_action_index]
             source["ai_proposal"] = {"job_id": job.id, "action_index": payload.ai_action_index, "model": job.actual_model, "prompt_version": job.prompt_version, "input_fingerprint": job.input_fingerprint, "description": proposal["description"], "expected_result": proposal["expected_result"], "sources": proposal["sources"], "snapshot": job.snapshot}
     elif payload.source_kind == "response":
-        if survey.collection_kind != "personal" or survey.status not in {"published", "closed"}:
-            raise HTTPException(status_code=409, detail="Early actions require a completed named response")
-        row = database.execute(select(SurveyResponse, SurveyInvitation).join(SurveyInvitation, SurveyResponse.invitation_id == SurveyInvitation.id).where(SurveyResponse.id == payload.response_id, SurveyResponse.survey_id == survey.id, SurveyInvitation.survey_id == survey.id, SurveyInvitation.completed_at.is_not(None), SurveyResponse.is_generated_demo.is_(False))).first()
-        if row is None:
-            raise HTTPException(status_code=404, detail="Named response not found")
-        response, invitation = row
-        case_id = invitation.case_id
-        source.update(person_name=invitation.person_name_snapshot, submitted_at=utc(response.submitted_at).isoformat())
+        raise HTTPException(409, "Responses are anonymous")
     else:
         if survey.status != "closed":
             raise HTTPException(status_code=409, detail="A report theme requires closed collection")

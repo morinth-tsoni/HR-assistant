@@ -36,7 +36,11 @@ export function DirectionTabs({ direction }: { direction: Direction }) {
   return (
     <nav className={styles.tabs} aria-label={t(direction.name)}>
       <NavLink to={direction.path} end>{t("directionOverview")}</NavLink>
-      {direction.scenario !== "pulse" && <NavLink to={`${direction.path}/cases`}>{t("cases")}</NavLink>}
+      {direction.scenario === "pulse" ? (
+        <NavLink to={`${direction.path}/employees`}>{t("directory")}</NavLink>
+      ) : (
+        <NavLink to={`${direction.path}/cases`}>{t("cases")}</NavLink>
+      )}
       <NavLink to={`${direction.path}/surveys`}>{t("surveys")}</NavLink>
     </nav>
   );

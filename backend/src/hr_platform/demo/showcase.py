@@ -13,6 +13,7 @@ from hr_platform.auth.models import HRUser
 from hr_platform.auth.security import new_token
 from hr_platform.cases.models import SurveyCase, SurveyInvitation
 from hr_platform.database import InstanceSettings, require_demo_database
+from hr_platform.demo.directory import install_directory
 from hr_platform.demo.models import DemoDataset
 from hr_platform.surveys.analysis import calculate_analysis, checked_themes
 from hr_platform.surveys.analysis_router import ManualTheme
@@ -61,7 +62,11 @@ def install_showcase(database, owner_email, *, acknowledged=False, anchor_date=N
             raise ValueError("Choose an existing active HR author")
         previous = database.get(DemoDataset, DATASET_ID)
         if previous:
-            if previous.version != 1:
+            if previous.version == 1:
+                previous.manifest = install_directory(database,user,previous.anchor_date,previous.manifest)
+                previous.version = 2
+                database.commit()
+            if previous.version != 2:
                 raise ValueError("Installed showcase version differs; use a new separate demo database")
             return {"created": False, **previous.manifest, "anchor_date": previous.anchor_date.isoformat()}
         owned = [fid(key) for key in ["onboarding-1", "onboarding-2", "onboarding-live", "pulse-1", "pulse-2", "pulse-live", "pulse-draft", "exit-1", "exit-2", "exit-live"]]
@@ -114,7 +119,7 @@ def install_showcase(database, owner_email, *, acknowledged=False, anchor_date=N
             s=surveys[skey]; invitation=invite(skey,casekey) if casekey else None
             language="kk" if index%2 else "ru"
             checked=validate_answers(s,PublicResponseCreate(language=language,answers=values,synthetic_acknowledged=True))
-            row=SurveyResponse(id=fid(skey+f":answer:{index}"),survey_id=s.id,invitation_id=invitation.id if invitation else None,answers=checked,language=language,is_generated_demo=False,submitted_at=at(age,index+1))
+            row=SurveyResponse(id=fid(skey+f":answer:{index}"),survey_id=s.id,department=cases[casekey].department if casekey else None,answers=checked,language=language,is_generated_demo=False,submitted_at=at(age,index+1))
             if invitation:invitation.completed_at=row.submitted_at
             database.add(row);database.flush();answers[(skey,index)]=row;return row
         for stage in (1,2):
@@ -162,14 +167,15 @@ def install_showcase(database, owner_email, *, acknowledged=False, anchor_date=N
                 if status=="completed":row.completed_at=at(1)
                 database.add(ActionEvent(id=fid(key+":updated"),action_id=row.id,revision=2,actor_id=user.id,kind="updated",snapshot=action_snapshot(row),created_at=at(1)))
             s.actions_revision+=row.revision;s.actions_updated_at=row.updated_at;actions[key]=row
-        action("early-help","onboarding-live","Обсудить ожидания от следующего месяца с Алией","planned",3,source_kind="response",response_index=0)
+        action("early-help","onboarding-2","Обсудить ожидания от следующего месяца","planned",3,source_kind="survey")
         action("access-ready","onboarding-1","Проверять доступы перед первым рабочим днём","completed",-8,effect="observed",observed="В повторной проверке 4 из 6 ответов отмечают полную готовность доступов. Это не доказывает причинный эффект меры.")
         action("priorities","pulse-1","Согласовать единый список приоритетов команды","in_progress",-2)
         action("career-path","exit-2","Обсудить прозрачные карьерные маршруты","planned",7)
         action("quiet-hours","pulse-2","Проверить формат часов без встреч","completed",-1)
         action("old-meeting","pulse-1","Провести отдельную встречу по каждому комментарию","cancelled",-3,cancel="Заменено общим обсуждением процесса; исходная история сохранена.")
-        manifest={"company_ru":"Керуен Лаб — вымышленная компания","company_kk":"Керуен Лаб — ойдан шығарылған компания","context_headcount":72,"surveys":{k:s.id for k,s in surveys.items()},"cases":{k:c.id for k,c in cases.items()},"actions":{k:a.id for k,a in actions.items()},"initial_counts":{"surveys":10,"cases":14,"responses":43,"actions":6,"manual_versions":5},"routes":{"adaptation":f"/cases/{cases['onboarding-case-0'].id}","pulse":f"/surveys/{surveys['pulse-2'].id}/overview#series-history","exit":f"/surveys/{surveys['exit-2'].id}/results","early_response":f"/surveys/{surveys['onboarding-live'].id}/responses/{answers[('onboarding-live',0)].id}","effect":f"/actions/{actions['access-ready'].id}","pending_effect":f"/actions/{actions['quiet-hours'].id}"}}
-        database.add(DemoDataset(id=DATASET_ID,version=1,anchor_date=anchor,installed_by_id=user.id,manifest=manifest))
+        manifest={"company_ru":"Керуен Лаб — вымышленная компания","company_kk":"Керуен Лаб — ойдан шығарылған компания","context_headcount":72,"surveys":{k:s.id for k,s in surveys.items()},"cases":{k:c.id for k,c in cases.items()},"actions":{k:a.id for k,a in actions.items()},"initial_counts":{"surveys":10,"cases":14,"responses":43,"actions":6,"manual_versions":5},"routes":{"adaptation":f"/cases/{cases['onboarding-case-0'].id}","pulse":f"/surveys/{surveys['pulse-2'].id}/overview#series-history","exit":f"/surveys/{surveys['exit-2'].id}/results","early_response":f"/actions/{actions['early-help'].id}","effect":f"/actions/{actions['access-ready'].id}","pending_effect":f"/actions/{actions['quiet-hours'].id}"}}
+        manifest = install_directory(database,user,anchor,manifest)
+        database.add(DemoDataset(id=DATASET_ID,version=2,anchor_date=anchor,installed_by_id=user.id,manifest=manifest))
         database.commit()
         return {"created":True,**manifest,"anchor_date":anchor.isoformat()}
     except Exception:

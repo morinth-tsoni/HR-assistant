@@ -19,6 +19,7 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path === "/api/auth/me") return response(loggedIn ? auth : { detail: "Authentication required" }, loggedIn ? 200 : 401);
   if (path === "/api/auth/login") { loggedIn = true; auth = { ...auth, user: { ...auth.user, id: loginUserId } }; return response(auth); }
   if (path === "/api/auth/logout") { loggedIn = false; return response(null); }
+  if (path==="/api/overview/departments") return response({company:[{hidden:true}],departments:[], months:["2026-11"],active:0});
   if (path.startsWith("/api/overview")) {
     if (listFailure) return response({ detail: "List failure" }, 400);
     const directions = (["onboarding", "pulse", "exit"] as const).map((scenario) => ({ scenario, response_count: scenario === "pulse" ? 17 : 0, case_count: scenario === "pulse" ? null : 0, active_count: items.filter((s) => s.scenario === scenario && s.status === "published").length, metrics: [], themes: [], surveys: items.filter((s) => s.scenario === scenario) }));
@@ -67,11 +68,11 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("показывает общую картину с тремя направлениями и настоящими статусами", async () => {
-  open(); await screen.findByText("Тестовый опрос");
-  expect(screen.getByRole("heading", { name: "Общая картина" })).toBeTruthy();
-  const nav = screen.getByRole("navigation", { name: "Основная навигация" }); expect(within(nav).getAllByRole("link")).toHaveLength(6);
-  expect(within(nav).getByRole("link", { name: "Обзор" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getByText("Демонстрационные данные · отдельная база")).toBeTruthy();
+  open(); fireEvent.click(await screen.findByRole("button",{name:"Черновики"})); await screen.findByText("Тестовый опрос");
+  expect(screen.getByRole("heading", { name: "Добро пожаловать в HR Feedback" })).toBeTruthy();
+  const nav = screen.getByRole("navigation", { name: "Меню" }); expect(within(nav).getAllByRole("link")).toHaveLength(9);
+  expect(within(nav).getByRole("link", { name: "Главная" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByText("Керуен Лаб")).toBeTruthy();
   expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === "include")).toBe(true);
 });
 it("открывает вложенный URL и восстанавливает его после входа", async () => {
@@ -84,80 +85,80 @@ it("открывает вложенный URL и восстанавливает 
 });
 it("сохраняет фильтр в URL, различает пустые результаты и восстанавливает Back/Forward", async () => {
   const router = open("/team/surveys"); await screen.findByText("Тестовый опрос");
-  fireEvent.change(screen.getByLabelText("Найти опрос по названию"), { target: { value: "Нет совпадения" } });
+  fireEvent.change(screen.getByLabelText("Поиск опроса по названию"), { target: { value: "Нет совпадения" } });
   expect(screen.getByText("Ничего не нашлось")).toBeTruthy(); expect(router.state.location.search).toContain("q=");
   fireEvent.click(screen.getByRole("link", { name: "Сбросить фильтры" })); await screen.findByText("Тестовый опрос");
-  fireEvent.click(screen.getByRole("link", { name: "Редактировать: Тестовый опрос" })); await screen.findByRole("heading", { name: "Редактор опроса" });
+  fireEvent.click(screen.getByRole("link", { name: "Изменить: Тестовый опрос" })); await screen.findByRole("heading", { name: "Редактор опроса" });
   await act(() => router.navigate(-1)); await screen.findByText("Тестовый опрос"); expect(router.state.location.pathname).toBe("/team/surveys");
   await act(() => router.navigate(1)); expect(await screen.findByRole("heading", { name: "Редактор опроса" })).toBeTruthy();
 });
 it("объясняет пустое пространство и ошибку загрузки с повтором", async () => {
-  items = []; listFailure = true; open(); await screen.findByRole("button", { name: "Попробовать снова" });
+  items = []; listFailure = true; open("/surveys"); await screen.findByRole("button", { name: "Попробовать снова" });
   listFailure = false; fireEvent.click(screen.getByRole("button", { name: "Попробовать снова" }));
-  expect(await screen.findByText("Здесь начнётся история обратной связи")).toBeTruthy();
+  expect(await screen.findByText("Опросов пока нет")).toBeTruthy();
   expect(screen.queryByText("Тестовый опрос")).toBeNull();
 });
 it("создаёт черновик по шаблону и открывает адресуемый редактор", async () => {
-  const router = open("/surveys/new?scenario=pulse"); await screen.findByRole("radio", { name: /RU pulse/ });
+  const router = open("/surveys/new?scenario=pulse"); await screen.findByRole("button", { name: /RU pulse/ });
   fireEvent.change(screen.getByLabelText(/^Цель/), { target: { value: "Моя конкретная цель" } });
-  fireEvent.click(screen.getByRole("radio", { name: /RU pulse/ }));
+  fireEvent.click(screen.getByRole("button", { name: /RU pulse/ }));
   expect((screen.getByLabelText(/^Цель/) as HTMLTextAreaElement).value).toBe("Моя конкретная цель");
-  fireEvent.change(screen.getByLabelText("Название"), { target: { value: "Новый опрос" } });
-  fireEvent.click(screen.getByRole("button", { name: "Создать черновик" })); await screen.findByRole("heading", { name: "Редактор опроса" });
+  fireEvent.change(screen.getByLabelText("Название опроса"), { target: { value: "Новый опрос" } });
+  fireEvent.click(screen.getByRole("button", { name: "Перейти к вопросам →" })); await screen.findByRole("heading", { name: "Редактор опроса" });
   expect(router.state.location.pathname).toBe("/surveys/survey-1/questions");
   expect(calls("/api/surveys", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
   expect(JSON.parse(String(calls("/api/surveys", "POST")[0][1]?.body))).toMatchObject({ title: "Новый опрос", scenario: "pulse" });
 });
 it("защищает несохранённый ввод при навигации и отмене перехода", async () => {
-  const router = open("/surveys/new"); fireEvent.change(await screen.findByLabelText("Название"), { target: { value: "Моя задача" } });
-  fireEvent.click(screen.getByRole("link", { name: "Состояние команды" }));
+  const router = open("/surveys/new"); fireEvent.change(await screen.findByLabelText("Название опроса"), { target: { value: "Моя задача" } });
+  fireEvent.click(screen.getByRole("link", { name: "Команда" }));
   expect(await screen.findByRole("dialog")).toBeTruthy(); fireEvent.click(screen.getByRole("button", { name: "Остаться" }));
-  expect((screen.getByLabelText("Название") as HTMLInputElement).value).toBe("Моя задача");
-  fireEvent.click(screen.getByRole("link", { name: "Состояние команды" })); fireEvent.click(await screen.findByRole("button", { name: "Перейти без сохранения" }));
+  expect((screen.getByLabelText("Название опроса") as HTMLInputElement).value).toBe("Моя задача");
+  fireEvent.click(screen.getByRole("link", { name: "Команда" })); fireEvent.click(await screen.findByRole("button", { name: "Выйти без сохранения" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/team"));
 });
 it("проверяет шкалу, сохраняет ID/ревизию и текстовый вопрос без границ", async () => {
   open("/surveys/survey-1/questions"); await screen.findByRole("heading", { name: "Редактор опроса" });
-  expect(screen.getByRole("navigation", { name: "Основная навигация" }).querySelector('[aria-current="page"]')?.textContent).toBe("Состояние команды");
-  fireEvent.click(screen.getByRole("button", { name: "Предпросмотр" }));
-  const preview = screen.getByRole("complementary", { name: "Предпросмотр" }); fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByRole("group", { name: /Қалайсыз/ })).toBeTruthy();
+  expect(screen.getByRole("navigation", { name: "Меню" }).querySelector('[aria-current="page"]')?.textContent).toBe("Все опросы");
+  fireEvent.click(screen.getByRole("button", { name: "Как увидит сотрудник" }));
+  const preview = screen.getByRole("complementary", { name: "Как увидит сотрудник" }); fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByRole("group", { name: /Қалайсыз/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "К вопросам" }));
-  fireEvent.change(screen.getByLabelText("Минимум шкалы"), { target: { value: "6" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
+  fireEvent.change(screen.getByLabelText("Минимум шкалы"), { target: { value: "6" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   expect(await screen.findByText(/минимум должен быть меньше максимума/)).toBeTruthy(); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(0);
   vi.spyOn(window, "confirm").mockReturnValue(true);
-  fireEvent.change(screen.getByLabelText("Тип вопроса"), { target: { value: "text" } }); fireEvent.change(screen.getByLabelText("Текст на русском"), { target: { value: "Новый текст" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); await screen.findByText("Сохранено", { selector: "strong" });
+  fireEvent.change(screen.getByLabelText("Тип вопроса"), { target: { value: "text" } }); fireEvent.change(screen.getByLabelText("Вопрос на русском"), { target: { value: "Новый текст" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" })); await screen.findByText("Сохранено", { selector: "strong" });
   const body = JSON.parse(String(calls("/api/surveys/survey-1", "PATCH")[0][1]?.body)); expect(body.expected_revision).toBe(1); expect(body.questions[0]).toMatchObject({ id: "stable_id", type: "text", text_ru: "Новый текст", scale_min: null, scale_max: null });
 });
 it("проверяет RU/KZ и стабильные ID добавленных вопросов", async () => {
   open("/surveys/survey-1/questions"); fireEvent.click(await screen.findByRole("button", { name: "Добавить вопрос" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); expect(await screen.findAllByText("Заполните формулировку на обоих языках.")).toHaveLength(2);
-  const field = screen.getByRole("group", { name: "Вопрос 2" }); fireEvent.change(within(field).getByLabelText("Текст на русском"), { target: { value: "Второй вопрос" } }); fireEvent.change(within(field).getByLabelText("Текст на казахском"), { target: { value: "Екінші сұрақ" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" })); await screen.findByText("Сохранено", { selector: "strong" });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" })); expect(await screen.findAllByText("Заполните текст на русском и казахском.")).toHaveLength(2);
+  const field = screen.getByRole("group", { name: "Вопрос 2" }); fireEvent.change(within(field).getByLabelText("Вопрос на русском"), { target: { value: "Второй вопрос" } }); fireEvent.change(within(field).getByLabelText("Вопрос на казахском"), { target: { value: "Екінші сұрақ" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" })); await screen.findByText("Сохранено", { selector: "strong" });
   const body = JSON.parse(String(calls("/api/surveys/survey-1", "PATCH")[0][1]?.body)); expect(body.questions[1].id).not.toBe(body.questions[0].id);
 });
 it("сохраняет ввод при конфликте и не повторяет изменяющий запрос", async () => {
-  patchStatus = 409; open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название") as HTMLInputElement;
-  fireEvent.change(title, { target: { value: "Несохранённый заголовок" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Ваши правки сохранены на экране"); expect(title.value).toBe("Несохранённый заголовок"); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(1);
+  patchStatus = 409; open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название опроса") as HTMLInputElement;
+  fireEvent.change(title, { target: { value: "Несохранённый заголовок" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Коллега обновил этот опрос"); expect(title.value).toBe("Несохранённый заголовок"); expect(calls("/api/surveys/survey-1", "PATCH")).toHaveLength(1);
 });
 it.each([false, true])("после 401 сохраняет ввод только для прежней учётки (смена: %s)", async (other) => {
-  patchStatus = 401; const router = open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название") as HTMLInputElement;
-  fireEvent.change(title, { target: { value: "Личный незавершённый ввод" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
-  const dialog = await screen.findByRole("dialog"); expect(within(dialog).getByRole("heading", { name: "Сессия истекла" })).toBeTruthy();
+  patchStatus = 401; const router = open("/surveys/survey-1/questions"); const title = await screen.findByLabelText("Название опроса") as HTMLInputElement;
+  fireEvent.change(title, { target: { value: "Личный незавершённый ввод" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  const dialog = await screen.findByRole("dialog"); expect(within(dialog).getByRole("heading", { name: "Сессия завершилась" })).toBeTruthy();
   if (other) loginUserId = "other-user";
   fireEvent.change(within(dialog).getByLabelText("Пароль"), { target: { value: "secret" } }); fireEvent.click(within(dialog).getByRole("button", { name: "Войти" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   if (other) { await waitFor(() => expect(router.state.location.pathname).toBe("/")); expect(screen.queryByDisplayValue("Личный незавершённый ввод")).toBeNull(); }
-  else expect((screen.getByLabelText("Название") as HTMLInputElement).value).toBe("Личный незавершённый ввод");
+  else expect((screen.getByLabelText("Название опроса") as HTMLInputElement).value).toBe("Личный незавершённый ввод");
 });
 it("меняет язык общей оболочки и сохраняет поля формы", async () => {
-  open("/surveys/new"); const title = await screen.findByLabelText("Название"); fireEvent.change(title, { target: { value: "Мой опрос" } });
+  open("/surveys/new"); const title = await screen.findByLabelText("Название опроса"); fireEvent.change(title, { target: { value: "Мой опрос" } });
   fireEvent.click(screen.getByRole("button", { name: "KZ" })); expect(await screen.findByRole("heading", { name: "Сауалнама жасау" })).toBeTruthy();
-  expect((screen.getByLabelText("Атауы") as HTMLInputElement).value).toBe("Мой опрос"); expect(document.documentElement.lang).toBe("kk");
+  expect((screen.getByLabelText("Сауалнама атауы") as HTMLInputElement).value).toBe("Мой опрос"); expect(document.documentElement.lang).toBe("kk");
 });
 it("не запрашивает пользователей для обычного HR и показывает администратору", async () => {
-  const router = open("/settings/hr"); expect(await screen.findByText("Доступно администратору")).toBeTruthy(); expect(fetchMock.mock.calls.some(([path]) => path === "/api/admin/hr-users")).toBe(false);
+  const router = open("/settings/hr"); expect(await screen.findByText("Только для администратора")).toBeTruthy(); expect(fetchMock.mock.calls.some(([path]) => path === "/api/admin/hr-users")).toBe(false);
   cleanup(); router.dispose(); auth.user.is_admin = true; open("/settings/hr"); expect(await screen.findByText("hr@example.com", { selector: "article strong" })).toBeTruthy();
 });
 it("показывает отсутствующий объект и неизвестный маршрут", async () => {
@@ -167,15 +168,15 @@ it("показывает отсутствующий объект и неизве
 it("блокирует публикацию исторического черновика и отображает его для чтения", async () => {
   detail = { ...survey, scenario: "retention" }; items = [detail]; open("/surveys");
   expect((await screen.findByRole("button", { name: "Опубликовать" }) as HTMLButtonElement).disabled).toBe(true); fireEvent.click(screen.getByRole("link", { name: "Открыть: Тестовый опрос" }));
-  fireEvent.click(await screen.findByRole("link", { name: "Вопросы" })); expect(await screen.findByText(/Исторический сценарий/)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Сохранить сейчас" })).toBeNull();
+  fireEvent.click(await screen.findByRole("link", { name: /Вопросы$/ })); expect(await screen.findByText(/Архивный опрос \(только просмотр\)/)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Сохранить" })).toBeNull();
 });
 it("публикует только после подтверждения и закрывает сбор", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true); open("/surveys");
   const publish = await screen.findByRole("button", { name: "Опубликовать" }); fireEvent.click(publish); expect(calls("/api/surveys/survey-1/publish", "POST")).toHaveLength(0);
-  fireEvent.click(publish); fireEvent.click(await screen.findByRole("button", { name: "Закрыть сбор" })); expect(await screen.findByRole("link", { name: "Открыть отчёт: Тестовый опрос" })).toBeTruthy();
+  fireEvent.click(publish); fireEvent.click(await screen.findByRole("button", { name: "Завершить опрос" })); expect(await screen.findByRole("link", { name: "Смотреть итоги: Тестовый опрос" })).toBeTruthy();
   expect(confirm).toHaveBeenCalledTimes(3); expect(calls("/api/surveys/survey-1/close", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
 });
-it("завершает сессию и очищает пространство", async () => { open(); await screen.findByText("Тестовый опрос"); fireEvent.click(screen.getByRole("button", { name: "Выйти" })); expect(await screen.findByRole("heading", { name: "Вход для HR" })).toBeTruthy(); expect(calls("/api/auth/logout", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" }); });
+it("завершает сессию и очищает пространство", async () => { open(); fireEvent.click(await screen.findByRole("button",{name:"Черновики"})); await screen.findByText("Тестовый опрос"); fireEvent.click(screen.getByRole("button", { name: "Выйти" })); expect(await screen.findByRole("heading", { name: "Вход для HR" })).toBeTruthy(); expect(calls("/api/auth/logout", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" }); });
 it("повторяет только GET сети/5xx и не повторяет 4xx", async () => {
   const client = createQueryClient(); const fails = vi.fn().mockRejectedValueOnce(new ApiError(503, "down")).mockResolvedValue("ok");
   expect(await client.fetchQuery({ queryKey: ["retry"], queryFn: fails, retryDelay: 0 })).toBe("ok"); expect(fails).toHaveBeenCalledTimes(2);
@@ -189,15 +190,15 @@ it("удаляет черновик только после подтвержде
 });
 it("отображает варианты черновика с переводом без подмены текстом", async () => {
   detail = { ...survey, questions: [{ ...question, type: "single_choice", scale_min: null, scale_max: null, options: [{ id: "a", text_ru: "Инструменты", text_kk: "Құралдар" }, { id: "b", text_ru: "Поддержка", text_kk: "Қолдау" }] }] }; open("/surveys/survey-1/questions");
-  fireEvent.click(await screen.findByRole("button", { name: "Предпросмотр" }));
-  const preview = await screen.findByRole("complementary", { name: "Предпросмотр" }); expect(within(preview).getByText("Инструменты")).toBeTruthy(); expect(within(preview).queryByText("Текстовый ответ")).toBeNull();
-  fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByText("Құралдар")).toBeTruthy(); expect(screen.getByRole("button", { name: "Сохранить сейчас" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Как увидит сотрудник" }));
+  const preview = await screen.findByRole("complementary", { name: "Как увидит сотрудник" }); expect(within(preview).getByText("Инструменты")).toBeTruthy(); expect(within(preview).queryByText("Текстовый ответ")).toBeNull();
+  fireEvent.click(within(preview).getByRole("button", { name: "KZ" })); expect(within(preview).getByText("Құралдар")).toBeTruthy(); expect(screen.getByRole("button", { name: "Сохранить" })).toBeTruthy();
 });
 
 it("администратор создаёт и отключает HR, пароль после успеха очищается", async () => {
   auth.user.is_admin = true; vi.spyOn(window, "confirm").mockReturnValue(true); open("/settings/hr");
-  fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "colleague@example.test" } }); const password = screen.getByLabelText("Новый пароль") as HTMLInputElement;
-  fireEvent.change(password, { target: { value: "test-only-long-password" } }); fireEvent.click(screen.getByRole("button", { name: "Добавить HR" }));
+  fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "colleague@example.test" } }); const password = screen.getByLabelText("Пароль") as HTMLInputElement;
+  fireEvent.change(password, { target: { value: "test-only-long-password" } }); fireEvent.click(screen.getByRole("button", { name: "Добавить коллегу HR" }));
   const colleague = await screen.findByText("colleague@example.test", { selector: "article strong" }); expect(password.value).toBe("");
   expect(calls("/api/admin/hr-users", "POST")[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-value" });
   fireEvent.click(within(colleague.closest("article")!).getByRole("button", { name: "Отключить" }));
@@ -206,19 +207,19 @@ it("администратор создаёт и отключает HR, паро
 
 it("при недоступном буфере обмена оставляет ссылку для ручного копирования", async () => {
   detail = { ...survey, status: "published", public_token: "public-token" }; vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("unavailable")) } });
-  open("/surveys/survey-1/collection"); fireEvent.click(await screen.findByRole("button", { name: "Копировать ссылку" }));
-  expect(await screen.findByText(/скопируйте вручную/)).toBeTruthy(); expect((screen.getByLabelText("Ссылка для демонстрации") as HTMLInputElement).value).toContain("/s/public-token");
+  open("/surveys/survey-1/collection"); fireEvent.click(await screen.findByRole("button", { name: "Скопировать ссылку" }));
+  expect(await screen.findByText(/скопируйте вручную/)).toBeTruthy(); expect((screen.getByLabelText("Ссылка для сотрудников") as HTMLInputElement).value).toContain("/s/public-token");
 });
 
 it("создаёт случай после проверки обязательных полей и открывает его историю", async () => {
   const router = open("/cases/new?scenario=exit");
-  fireEvent.click(await screen.findByRole("button", { name: "Сохранить случай" }));
-  expect(await screen.findByText(/Проверьте обязательные поля/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByText(/Заполните имя, дату/)).toBeTruthy();
   expect(calls("/api/cases", "POST")).toHaveLength(0);
-  fireEvent.change(screen.getByLabelText("Имя участника"), { target: { value: "Вымышленный уход" } });
-  fireEvent.change(screen.getByLabelText("Дата выхода или ухода"), { target: { value: "2026-11-13" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
+  fireEvent.change(screen.getByLabelText("Имя сотрудника"), { target: { value: "Вымышленный уход" } });
+  fireEvent.change(screen.getByLabelText("Дата выхода / ухода"), { target: { value: "2026-11-13" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Подтвердить добавление (демо-режим)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   await screen.findByRole("heading", { name: "Вымышленный уход" });
   expect(router.state.location.pathname).toBe("/cases/case-1");
   expect(JSON.parse(String(calls("/api/cases", "POST")[0][1]?.body))).toMatchObject({ case_type: "exit", department: null, synthetic_acknowledged: true });
@@ -227,11 +228,11 @@ it("создаёт случай после проверки обязательн
 
 it("при конфликте случая сохраняет ввод и не повторяет PATCH", async () => {
   patchStatus = 409; open("/cases/case-1/edit");
-  const name = await screen.findByLabelText("Имя участника") as HTMLInputElement;
+  const name = await screen.findByLabelText("Имя сотрудника") as HTMLInputElement;
   fireEvent.change(name, { target: { value: "Мои правки случая" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
-  expect(await screen.findByText(/Случай изменился/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Подтвердить добавление (демо-режим)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByText(/Карточка уже обновлена/)).toBeTruthy();
   expect(name.value).toBe("Мои правки случая");
   expect(calls("/api/cases/case-1", "PATCH")).toHaveLength(1);
   expect(JSON.parse(String(calls("/api/cases/case-1", "PATCH")[0][1]?.body)).expected_revision).toBe(1);
@@ -240,17 +241,17 @@ it("при конфликте случая сохраняет ввод и не �
 it("вкладка действий нового формата читает общий список своего опроса", async () => {
   detail = { ...survey, scenario: "onboarding", collection_kind: "personal", status: "published" };
   open("/surveys/survey-1/actions");
-  expect(await screen.findByText("Действий пока нет")).toBeTruthy();
-  expect(screen.queryByText("Полученные ответы")).toBeNull();
+  expect(await screen.findByText("Задач пока нет")).toBeTruthy();
+  expect(screen.queryByText("Ответы сотрудников")).toBeNull();
   expect(fetchMock.mock.calls.some(([path]) => String(path).endsWith("/responses"))).toBe(false);
 });
 
 it.each([false, true])("после истечения сессии буфер случая остаётся только у своего HR (смена: %s)", async (other) => {
   patchStatus = 401; const router = open("/cases/new");
-  fireEvent.change(await screen.findByLabelText("Имя участника"), { target: { value: "Незавершённый случай" } });
-  fireEvent.change(screen.getByLabelText("Дата выхода или ухода"), { target: { value: "2026-11-13" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: "Я использую только вымышленные сведения" }));
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить случай" }));
+  fireEvent.change(await screen.findByLabelText("Имя сотрудника"), { target: { value: "Незавершённый случай" } });
+  fireEvent.change(screen.getByLabelText("Дата выхода / ухода"), { target: { value: "2026-11-13" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Подтвердить добавление (демо-режим)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
   const dialog = await screen.findByRole("dialog");
   loginUserId = other ? "user-2" : "user-1";
   fireEvent.change(within(dialog).getByLabelText("Email"), { target: { value: "hr@example.com" } });
@@ -260,15 +261,15 @@ it.each([false, true])("после истечения сессии буфер с
   if (other) {
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     await act(() => router.navigate("/cases/new"));
-    expect((await screen.findByLabelText("Имя участника") as HTMLInputElement).value).toBe("");
-  } else expect((await screen.findByLabelText("Имя участника") as HTMLInputElement).value).toBe("Незавершённый случай");
+    expect((await screen.findByLabelText("Имя сотрудника") as HTMLInputElement).value).toBe("");
+  } else expect((await screen.findByLabelText("Имя сотрудника") as HTMLInputElement).value).toBe("Незавершённый случай");
 });
 
 it("выход ждёт завершения уже отправленного сохранения", async () => {
   let release!: () => void; heldPatch = new Promise<void>((resolve) => { release = resolve; }); open("/surveys/survey-1/questions");
-  fireEvent.change(await screen.findByLabelText("Название"), { target: { value: "Сохранение в процессе" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить сейчас" }));
-  await screen.findByText("Сохраняется…", { selector: "strong" }); fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Дождитесь завершения сохранения"); expect(calls("/api/auth/logout", "POST")).toHaveLength(0);
+  fireEvent.change(await screen.findByLabelText("Название опроса"), { target: { value: "Сохранение в процессе" } }); fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+  await screen.findByText("Сохраняем…", { selector: "strong" }); fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Подождите секунду"); expect(calls("/api/auth/logout", "POST")).toHaveLength(0);
   await act(async () => { release(); }); await screen.findByText("Сохранено", { selector: "strong" }); fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
   expect(await screen.findByRole("heading", { name: "Вход для HR" })).toBeTruthy();
 });

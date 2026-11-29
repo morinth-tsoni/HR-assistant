@@ -57,13 +57,11 @@ class Survey(Base):
 class SurveyResponse(Base):
     __tablename__ = "survey_responses"
     __table_args__ = (
-        UniqueConstraint("invitation_id", name="uq_response_invitation"),
         UniqueConstraint("id", "survey_id", name="uq_response_id_survey"),
-        ForeignKeyConstraint(["invitation_id", "survey_id"], ["survey_invitations.id", "survey_invitations.survey_id"], name="fk_response_invitation_survey", ondelete="RESTRICT"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    invitation_id: Mapped[str | None] = mapped_column(String(36))
+    department: Mapped[str | None] = mapped_column(String(120))
     survey_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("surveys.id", ondelete="CASCADE"), nullable=False, index=True
     )

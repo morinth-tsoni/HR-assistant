@@ -2,7 +2,7 @@
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 
-MINIMUM_GROUP_SIZE = 5  # Synthetic display rule, not a pilot privacy policy.
+MINIMUM_GROUP_SIZE = 5  # Minimum number of responses for a disclosed group or metric.
 METHOD_VERSION = "demo-v1"
 
 

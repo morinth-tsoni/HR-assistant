@@ -141,7 +141,7 @@ async def test_personal_repeats_count_cases_once_and_latest_missing_does_not_use
             invitation = SurveyInvitation(id=str(uuid4()), survey_id=source.id, case_id=case["id"], completed_at=datetime.now(UTC))
             db.add(invitation)
             db.flush()
-            db.add(SurveyResponse(survey_id=source.id, invitation_id=invitation.id, answers={"text": "Поздний ответ"}, language="ru"))
+            db.add(SurveyResponse(survey_id=source.id, answers={"text": "Поздний ответ"}, language="ru"))
             # Five submissions from one case must still stay below the threshold.
             for index in range(3):
                 old = Survey(id=str(uuid4()), created_by_id=source.created_by_id, title="Ещё один прошлый этап", scenario="onboarding", collection_kind="personal", status="closed", series_id=source.series_id, objective=source.objective, company_context=source.company_context, questions=source.questions, published_questions=source.questions)
@@ -150,20 +150,22 @@ async def test_personal_repeats_count_cases_once_and_latest_missing_does_not_use
                 invite = SurveyInvitation(id=str(uuid4()), survey_id=old.id, case_id=case["id"], completed_at=datetime(2026, 1, 1, tzinfo=UTC))
                 db.add(invite)
                 db.flush()
-                db.add(SurveyResponse(survey_id=old.id, invitation_id=invite.id, answers=VALID["answers"], language="ru", submitted_at=datetime(2026, 1, 1 + index, tzinfo=UTC)))
+                db.add(SurveyResponse(survey_id=old.id, answers=VALID["answers"], language="ru", submitted_at=datetime(2026, 1, 1 + index, tzinfo=UTC)))
             db.commit()
         direction = (await hr.get("/api/overview/onboarding")).json()["direction"]
-        assert direction["response_count"] == 5 and direction["case_count"] == 1
-        scale = next(m for m in direction["metrics"] if m["question"]["id"] == "scale")
+        assert direction["response_count"] == 5 and direction["case_count"] is None
+        scale = next(m for m in direction["metrics"] if m["question"]["id"] == "scale" and m["survey_ids"] == [child["id"]])
         assert scale["survey_ids"] == [child["id"]]  # Older waves were considered, but their answers were superseded.
         assert scale["base_count"] == 1 and scale["valid_count"] == 0 and scale["missing_count"] == 1 and scale["mean"] is None
         text = next(m for m in direction["metrics"] if m["question"]["id"] == "text")
-        assert text["valid_count"] == 1 and len(text["sources"]) == 1 and text["sources"][0]["survey_id"] == child["id"]
+        assert text["valid_count"] == 1 and text["sources"] == []
 
 
-async def test_themes_only_latest_version_and_selected_evidence_period(workspace):
+async def test_themes_only_latest_version_and_selected_evidence_period(workspace, monkeypatch):
     app, engine = workspace
     async with account(app, "hr@example.test") as hr, account(app, None) as guest:
+        from test_reports import enable_demo
+        enable_demo(engine, monkeypatch, hr)
         base, _, _, public = await prepare(hr)
         await guest.post(public + "/responses", json=VALID)
         with Session(engine) as db:
@@ -175,7 +177,7 @@ async def test_themes_only_latest_version_and_selected_evidence_period(workspace
         theme = {"id": "tools", "title": "Доступы", "sources": [{key: ref[key] for key in ("response_id", "question_id")}]}
         assert (await hr.post(base + "/analysis/versions", json=payload(snapshot, themes=[theme]))).status_code == 201
         result = (await hr.get("/api/overview/onboarding")).json()["direction"]
-        assert len(result["themes"]) == 1 and result["themes"][0]["case_count"] == 1
+        assert len(result["themes"]) == 1 and result["themes"][0]["case_count"] is None
         assert not (await hr.get("/api/overview/onboarding?date_from=2026-01-03")).json()["direction"]["themes"]
         assert (await hr.post(base + "/analysis/versions", json=payload(snapshot, expected_revision=1))).status_code == 201
         assert not (await hr.get("/api/overview/onboarding")).json()["direction"]["themes"]
@@ -195,7 +197,7 @@ async def test_historical_common_onboarding_has_unknown_people_and_never_exposes
         result = await hr.get("/api/overview/onboarding")
         assert result.status_code == 200
         direction = result.json()["direction"]
-        assert direction["response_count"] == 5 and direction["case_count"] == 0 and direction["unidentified_response_count"] == 5
+        assert direction["response_count"] == 5 and direction["case_count"] is None and direction["unidentified_response_count"] == 5
         assert direction["metrics"][0]["unit"] == "submissions" and not direction["metrics"][0]["sources"]
 
 

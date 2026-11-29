@@ -19,7 +19,7 @@ let heldPost: Promise<void> | null;
 const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
   if (init?.method === "POST" && heldPost) await heldPost;
   const status = init?.method === "POST" ? postStatus : getStatus;
-  const data = personalMode ? { ...survey, person_name: "Вымышленный участник", participation: { kind: "personal", notice_ru: "Ответ связан с вами и доступен всем HR", notice_kk: "Жауап барлық HR маманына қолжетімді" } } : survey;
+  const data = personalMode ? { ...survey, person_name: "Вымышленный участник", participation: { kind: "personal", notice_ru: "Ответ хранится отдельно от приглашения", notice_kk: "Жауап барлық HR маманына қолжетімді" } } : survey;
   return { ok: status < 400, status, json: async () => status >= 400 ? { detail } : init?.method === "POST" ? { status: "accepted" } : data } as Response;
 });
 
@@ -93,8 +93,8 @@ it("обрабатывает закрытие после загрузки фор
 it("до старта объясняет именной режим, не загружает HR-сессию и не отправляет cookie", async () => {
   personalMode = true; window.history.replaceState({}, "", "/i/personal-token");
   render(<App />);
-  expect(await screen.findByText("Участник: Вымышленный участник")).toBeTruthy();
-  expect(screen.getByText("Ответ связан с вами и доступен всем HR")).toBeTruthy();
+  expect(await screen.findByText("Сотрудник: Вымышленный участник")).toBeTruthy();
+  expect(screen.getByText("Ответ хранится отдельно от приглашения")).toBeTruthy();
   expect(screen.queryByRole("radio")).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/public/invitations/personal-token");

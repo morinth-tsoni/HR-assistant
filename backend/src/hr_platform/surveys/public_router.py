@@ -1,8 +1,7 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from hr_platform.auth.security import require_same_origin, token_digest
@@ -36,7 +35,7 @@ def get_open_invitation(token: str, database: Session, *, lock: bool = False) ->
         raise HTTPException(status_code=404, detail="invitation_not_found")
     query = select(Survey).where(Survey.id == target.survey_id)
     survey = database.scalar(query.with_for_update() if lock else query)
-    if survey is None or survey.collection_kind != "personal" or survey.status == "draft":
+    if survey is None or survey.status == "draft":
         raise HTTPException(status_code=404, detail="invitation_not_found")
     query = select(SurveyInvitation).where(SurveyInvitation.id == target.id, SurveyInvitation.token_hash == digest).execution_options(populate_existing=True)
     invitation = database.scalar(query.with_for_update() if lock else query)
@@ -62,7 +61,7 @@ def public_form(survey: Survey, person_name: str | None = None) -> PublicSurveyR
         objective=survey.objective,
         questions=survey.published_questions,
         collection_mode=get_collection_mode(),
-        participation=survey.participation_notice or participation_notice(survey.collection_kind),
+        participation=participation_notice("personal") if person_name else survey.participation_notice or participation_notice(survey.collection_kind),
         person_name=person_name,
     )
 
@@ -111,21 +110,23 @@ def submit_response(token: str, payload: PublicResponseCreate, request: Request,
 @router.get("/invitations/{token}", response_model=PublicSurveyRead)
 def read_personal_form(token: str, database: Session = Depends(get_database_session)) -> PublicSurveyRead:
     survey, invitation = get_open_invitation(token, database)
-    return public_form(survey, invitation.person_name_snapshot)
+    form = public_form(survey, invitation.person_name_snapshot)
+    form.participation = participation_notice("personal")
+    return form
 
 
 def accept_personal(token: str, payload: PublicResponseCreate, database: Session) -> None:
     survey, invitation = get_open_invitation(token, database, lock=True)
-    database.add(SurveyResponse(survey_id=survey.id, invitation_id=invitation.id, answers=validate_answers(survey, payload), language=payload.language))
-    invitation.completed_at = datetime.now(UTC)
-    invitation_id = invitation.id
-    try:
-        database.commit()
-    except IntegrityError:
-        database.rollback()
-        if database.scalar(select(SurveyResponse.id).where(SurveyResponse.invitation_id == invitation_id)):
-            raise HTTPException(status_code=409, detail="invitation_used") from None
-        raise
+    answers = validate_answers(survey, payload)
+    used = database.execute(update(SurveyInvitation).where(
+        SurveyInvitation.id == invitation.id, SurveyInvitation.completed_at.is_(None)
+    ).values(completed_at=datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)))
+    if used.rowcount != 1:
+        raise HTTPException(409, "invitation_used")
+    database.add(SurveyResponse(survey_id=survey.id, department=invitation.department,
+                                answers=answers, language=payload.language))
+    database.commit()
+
 
 
 @router.post("/invitations/{token}/responses", status_code=201)

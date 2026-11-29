@@ -80,7 +80,7 @@ async def test_responses_are_validated_saved_without_identity_and_closed_link_is
         stored = database.scalar(select(SurveyResponse))
         assert stored.answers == {"scale": 4, "text": "Ойдан шығарылған жауап"}
         assert stored.language == "kk"
-    assert set(SurveyResponse.__table__.columns.keys()) == {"id", "survey_id", "answers", "language", "submitted_at", "is_generated_demo", "comment_categories", "invitation_id"}
+    assert set(SurveyResponse.__table__.columns.keys()) == {"id", "survey_id", "answers", "language", "submitted_at", "is_generated_demo", "comment_categories", "department"}
     closed = await hr.post(f"/api/surveys/{survey['id']}/close")
     assert closed.json()["status"] == "closed"
     assert closed.json()["closed_at"]
