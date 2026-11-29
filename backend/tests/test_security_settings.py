@@ -38,7 +38,7 @@ async def test_production_rejects_http_and_sets_secure_cookie(
         session.commit()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://hr.example") as client:
-        insecure = await client.get("/api/health")
+        insecure = await client.get("/api/surveys")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="https://hr.example") as client:
         login = await client.post(
             "/api/auth/login",

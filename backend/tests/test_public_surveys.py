@@ -168,5 +168,5 @@ async def test_collection_is_explicitly_synthetic_and_disabled_by_default(draft,
     # Emergency closure must remain available with collection disabled.
     assert (await hr.post(f"/api/surveys/{survey['id']}/close")).status_code == 200
     monkeypatch.setenv("SURVEY_COLLECTION_MODE", "real")
-    with pytest.raises(RuntimeError, match="disabled or synthetic"):
+    with pytest.raises(RuntimeError, match="disabled, synthetic, or live"):
         validate_collection_settings()
