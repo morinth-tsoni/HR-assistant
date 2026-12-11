@@ -35,20 +35,20 @@ const RULE_DESC: Record<string, { ru: string; kk: string; accent: string }> = {
   monthly: {
     ru: "Регулярный пульс-опрос раз в месяц для всей команды или выбранных отделов",
     kk: "Ай сайын бүкіл командаға немесе таңдалған бөлімдерге жіберіледі",
-    accent: "#15803d",
+    accent: "var(--success)",
   },
   exit: {
     ru: "Отправляется сразу, как только статус сотрудника меняется на «Увольняется»",
     kk: "Қызметкер мәртебесі «жұмыстан кетуде» болғанда автоматты жіберіледі",
-    accent: "#b45309",
+    accent: "var(--warning)",
   },
 };
 
 const STATE_BADGE: Record<string, { bg: string; fg: string }> = {
-  sent: { bg: "#f0fdf4", fg: "#15803d" },
-  console: { bg: "#eff6ff", fg: "#1d4ed8" },
-  limited: { bg: "#fffbeb", fg: "#b45309" },
-  failed: { bg: "#fef2f2", fg: "#b91c1c" },
+  sent: { bg: "var(--success-bg)", fg: "var(--success)" },
+  console: { bg: "var(--blue-bg)", fg: "var(--blue-fg)" },
+  limited: { bg: "var(--warning-bg)", fg: "var(--warning)" },
+  failed: { bg: "var(--danger-bg)", fg: "var(--danger)" },
 };
 
 function RuleForm({
@@ -91,9 +91,9 @@ function RuleForm({
         }
       }}
       style={{
-        background: "#ffffff",
+        background: "var(--surface)",
         border: value.enabled ? `1px solid ${meta.accent}` : "1px solid var(--line)",
-        borderTop: `3px solid ${value.enabled ? meta.accent : "#cbd5e1"}`,
+        borderTop: `3px solid ${value.enabled ? meta.accent : "var(--control-border)"}`,
         borderRadius: 14,
         padding: 18,
         display: "flex",
@@ -134,7 +134,7 @@ function RuleForm({
                 width: 44,
                 height: 24,
                 borderRadius: 999,
-                background: value.enabled ? "#2563eb" : "#cbd5e1",
+                background: value.enabled ? "#2563eb" : "var(--control-border)",
                 position: "relative",
                 transition: "background 0.15s ease",
                 display: "inline-block",
@@ -145,7 +145,7 @@ function RuleForm({
                   width: 18,
                   height: 18,
                   borderRadius: "50%",
-                  background: "#ffffff",
+                  background: "var(--surface)",
                   position: "absolute",
                   top: 3,
                   left: value.enabled ? 23 : 3,
@@ -154,7 +154,7 @@ function RuleForm({
                 }}
               />
             </span>
-            <span style={{ fontSize: "0.8rem", fontWeight: 600, color: value.enabled ? "#1d4ed8" : "var(--muted)" }}>
+            <span style={{ fontSize: "0.8rem", fontWeight: 600, color: value.enabled ? "var(--blue-fg)" : "var(--muted)" }}>
               {value.enabled ? (isKk ? "Қосулы" : "Вкл") : isKk ? "Өшірулі" : "Выкл"}
             </span>
           </label>
@@ -194,8 +194,8 @@ function RuleForm({
                   borderRadius: 999,
                   fontSize: "0.8rem",
                   border: value.departments.length === 0 ? "1px solid #2563eb" : "1px solid var(--line)",
-                  background: value.departments.length === 0 ? "#eff6ff" : "#ffffff",
-                  color: value.departments.length === 0 ? "#1d4ed8" : "var(--ink)",
+                  background: value.departments.length === 0 ? "var(--blue-bg)" : "var(--surface)",
+                  color: value.departments.length === 0 ? "var(--blue-fg)" : "var(--ink)",
                   cursor: "pointer",
                 }}
               >
@@ -213,8 +213,8 @@ function RuleForm({
                       borderRadius: 999,
                       fontSize: "0.8rem",
                       border: active ? "1px solid #2563eb" : "1px solid var(--line)",
-                      background: active ? "#eff6ff" : "#ffffff",
-                      color: active ? "#1d4ed8" : "var(--ink)",
+                      background: active ? "var(--blue-bg)" : "var(--surface)",
+                      color: active ? "var(--blue-fg)" : "var(--ink)",
                       cursor: "pointer",
                     }}
                   >
@@ -297,7 +297,7 @@ export default function Automation() {
         <div
           role="status"
           style={{
-            background: "#eff6ff",
+            background: "var(--blue-bg)",
             border: "1px solid #bfdbfe",
             borderRadius: 10,
             padding: "12px 16px",
@@ -341,7 +341,7 @@ export default function Automation() {
       {/* Тестовая отправка письма (удобно для проверки и демо на стенде) */}
       <div
         style={{
-          background: "#ffffff",
+          background: "var(--surface)",
           border: "1px solid var(--line)",
           borderRadius: 14,
           padding: 18,
@@ -418,7 +418,7 @@ export default function Automation() {
       {/* Журнал отправок */}
       <div
         style={{
-          background: "#ffffff",
+          background: "var(--surface)",
           border: "1px solid var(--line)",
           borderRadius: 14,
           overflow: "hidden",
@@ -430,7 +430,7 @@ export default function Automation() {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.88rem" }}>
             <thead>
-              <tr style={{ background: "#f8fafc", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
+              <tr style={{ background: "var(--canvas)", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
                 <th style={{ padding: "10px 16px", color: "var(--muted)", fontSize: "0.8rem" }}>
                   {isKk ? "Уақыты" : "Время"}
                 </th>
@@ -447,7 +447,7 @@ export default function Automation() {
             </thead>
             <tbody>
               {(q.data?.logs ?? []).map((r, i) => {
-                const badge = STATE_BADGE[r.state] ?? { bg: "#f1f5f9", fg: "var(--ink)" };
+                const badge = STATE_BADGE[r.state] ?? { bg: "var(--primary-soft)", fg: "var(--ink)" };
                 return (
                   <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
                     <td style={{ padding: "10px 16px", whiteSpace: "nowrap", color: "var(--muted)" }}>

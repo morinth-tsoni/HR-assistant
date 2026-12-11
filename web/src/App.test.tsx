@@ -69,7 +69,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("показывает общую картину с тремя направлениями и настоящими статусами", async () => {
   open(); fireEvent.click(await screen.findByRole("button",{name:"Черновики"})); await screen.findByText("Тестовый опрос");
-  expect(screen.getByRole("heading", { name: "Добро пожаловать в HR Feedback" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Обзор компании" })).toBeTruthy();
   const nav = screen.getByRole("navigation", { name: "Меню" }); expect(within(nav).getAllByRole("link")).toHaveLength(9);
   expect(within(nav).getByRole("link", { name: "Главная" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByText("Керуен Лаб")).toBeTruthy();

@@ -24,9 +24,9 @@ function daysSince(isoDate: string): number {
 }
 
 function onboardingStage(days: number, isKk: boolean): { label: string; bg: string; fg: string } {
-  if (days < 7) return { label: isKk ? `${days} күн · 7-күн күтілуде` : `${days} дн. · Ждёт 7-й день`, bg: "#eff6ff", fg: "#1d4ed8" };
-  if (days < 30) return { label: isKk ? `${days} күн · 7-күн өтті` : `${days} дн. · Чек-ин 7 дн.`, bg: "#f0fdf4", fg: "#15803d" };
-  return { label: isKk ? `${days} күн · 30-күн кезеңі` : `${days} дн. · Чек-ин 30 дн.`, bg: "#f5f3ff", fg: "#6d28d9" };
+  if (days < 7) return { label: isKk ? `${days} күн · 7-күн күтілуде` : `${days} дн. · Ждёт 7-й день`, bg: "var(--blue-bg)", fg: "var(--blue-fg)" };
+  if (days < 30) return { label: isKk ? `${days} күн · 7-күн өтті` : `${days} дн. · Чек-ин 7 дн.`, bg: "var(--success-bg)", fg: "var(--success)" };
+  return { label: isKk ? `${days} күн · 30-күн кезеңі` : `${days} дн. · Чек-ин 30 дн.`, bg: "var(--violet-bg)", fg: "var(--violet-fg)" };
 }
 
 export function SyncedEmployeeList({ direction }: { direction: Direction }) {
@@ -54,7 +54,7 @@ export function SyncedEmployeeList({ direction }: { direction: Direction }) {
     <div style={{ display: "grid", gap: 14, marginBottom: 28 }}>
       <div
         style={{
-          background: "#ffffff",
+          background: "var(--surface)",
           border: "1px solid var(--line)",
           borderRadius: 14,
           padding: "14px 18px",
@@ -123,7 +123,7 @@ export function SyncedEmployeeList({ direction }: { direction: Direction }) {
       ) : (
         <div
           style={{
-            background: "#ffffff",
+            background: "var(--surface)",
             border: "1px solid var(--line)",
             borderRadius: 14,
             overflow: "hidden",
@@ -132,7 +132,7 @@ export function SyncedEmployeeList({ direction }: { direction: Direction }) {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
               <thead>
-                <tr style={{ background: "#f8fafc", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
+                <tr style={{ background: "var(--canvas)", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
                   <th style={{ padding: "12px 16px", color: "var(--muted)", fontSize: "0.8rem" }}>
                     {t("full_name")} / Email
                   </th>

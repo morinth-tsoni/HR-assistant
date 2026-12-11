@@ -229,3 +229,34 @@ details summary { cursor:pointer; color:var(--primary); padding:6px 0; }
 .analysis-workspace > * { min-width: 0; }
 #manual-analysis-summary { scroll-margin-block: 1rem; }
 @media (min-width: 1120px) { .analysis-workspace:has(> .ai-panel) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0b1120;
+  --surface: #111827;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: #1e293b;
+  --control-border: #334155;
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-soft: #1e293b;
+  --focus: #60a5fa;
+  --blue-fg: #93c5fd;
+  --blue-bg: #172554;
+  --violet-fg: #c4b5fd;
+  --violet-bg: #2e1065;
+  --sand-fg: #fcd34d;
+  --sand-bg: #451a03;
+  --success: #4ade80;
+  --success-bg: #052e16;
+  --warning: #fbbf24;
+  --warning-bg: #451a03;
+  --danger: #f87171;
+  --danger-bg: #450a0a;
+}
+
+.brand-logo-dark { display: none; }
+[data-theme="dark"] .brand-logo-light { display: none; }
+[data-theme="dark"] .brand-logo-dark { display: block; }

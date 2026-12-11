@@ -47,9 +47,9 @@ type Data = {
 type TabKey = "team" | "onboarding" | "exit";
 
 const RISK_COLORS: Record<string, { bg: string; fg: string; stroke: string; border: string }> = {
-  green: { bg: "#f0fdf4", fg: "#15803d", stroke: "#16a34a", border: "#bbf7d0" },
-  yellow: { bg: "#fffbeb", fg: "#b45309", stroke: "#d97706", border: "#fde68a" },
-  red: { bg: "#fef2f2", fg: "#b91c1c", stroke: "#dc2626", border: "#fecaca" },
+  green: { bg: "var(--success-bg)", fg: "var(--success)", stroke: "#16a34a", border: "#bbf7d0" },
+  yellow: { bg: "var(--warning-bg)", fg: "var(--warning)", stroke: "#d97706", border: "#fde68a" },
+  red: { bg: "var(--danger-bg)", fg: "var(--danger)", stroke: "#dc2626", border: "#fecaca" },
 };
 
 function barColor(value: number, inverse = false) {
@@ -67,7 +67,7 @@ function MetricBar({ label, value, inverse = false }: { label: string; value: nu
         <span style={{ color: "var(--muted)" }}>{label}</span>
         <strong style={{ color }}>{Math.round(value)}%</strong>
       </div>
-      <div style={{ height: 5, borderRadius: 999, background: "#f1f5f9", overflow: "hidden" }}>
+      <div style={{ height: 5, borderRadius: 999, background: "var(--primary-soft)", overflow: "hidden" }}>
         <div style={{ width: `${Math.min(100, Math.max(4, value))}%`, height: "100%", background: color, borderRadius: 999 }} />
       </div>
     </div>
@@ -133,7 +133,7 @@ function Sparkline({ points, color }: { points: Cell[]; color: string }) {
 
   return (
     <svg aria-hidden="true" viewBox="0 0 160 48" style={{ width: "100%", height: 44, display: "block", marginTop: 6 }}>
-      <line x1="0" y1="40" x2="160" y2="40" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 3" />
+      <line x1="0" y1="40" x2="160" y2="40" stroke="var(--line)" strokeWidth="1" strokeDasharray="3 3" />
       {areaCoords && <polygon points={areaCoords} fill={color} opacity="0.12" />}
       {valid.length > 1 && (
         <polyline fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" points={coords} />
@@ -168,8 +168,8 @@ export default function Executive() {
   const topExitReason = data.exits?.reasons?.[0];
 
   const tabs: { key: TabKey; label: string }[] = [
-    { key: "team", label: isKk ? "Команда (Пульс)" : "Команда (Пульс)" },
-    { key: "onboarding", label: isKk ? "Жаңа қызметкерлер" : "Новички и адаптация" },
+    { key: "team", label: "Команда" },
+    { key: "onboarding", label: isKk ? "Жаңа қызметкерлер" : "Новички" },
     { key: "exit", label: isKk ? "Жұмыстан кету" : "Увольнения" },
   ];
 
@@ -186,7 +186,7 @@ export default function Executive() {
           <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "var(--muted)" }}>{t("metricGuide")}</p>
         </div>
 
-        <div role="tablist" style={{ display: "inline-flex", background: "#f1f5f9", padding: 4, borderRadius: 10, gap: 4 }}>
+        <div role="tablist" style={{ display: "inline-flex", background: "var(--primary-soft)", padding: 4, borderRadius: 10, gap: 4 }}>
           {tabs.map((item) => {
             const active = tab === item.key;
             return (
@@ -203,7 +203,7 @@ export default function Executive() {
                   fontSize: "0.88rem",
                   fontWeight: 600,
                   cursor: "pointer",
-                  background: active ? "#ffffff" : "transparent",
+                  background: active ? "var(--surface)" : "transparent",
                   color: active ? "var(--ink)" : "var(--muted)",
                   boxShadow: active ? "0 1px 3px rgba(15,23,42,0.1)" : "none",
                 }}
@@ -218,23 +218,23 @@ export default function Executive() {
       {/* 4 главные KPI-карточки */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
         {[
-          { label: t("engagement"), value: current?.score != null ? `${current.score} / 100` : "—", accent: "#2563eb" },
-          { label: t("responseRate"), value: current?.rate != null ? `${current.rate}%` : "—", accent: "#0f766e" },
+          { label: t("engagement"), value: current?.score != null ? `${current.score} / 100` : "-", accent: "#2563eb" },
+          { label: t("responseRate"), value: current?.rate != null ? `${current.rate}%` : "-", accent: "#0f766e" },
           {
             label: isKk ? "Кадрлар ағымы" : "Текучесть кадров",
             value: data.exits ? `${data.exits.turnover_rate}%` : String(data.active),
-            accent: (data.exits?.turnover_rate ?? 0) >= 10 ? "#dc2626" : "#6d28d9",
+            accent: (data.exits?.turnover_rate ?? 0) >= 10 ? "#dc2626" : "var(--violet-fg)",
           },
           {
             label: t("riskDepartments"),
             value: String(risks.length),
-            accent: risks.length > 0 ? "#dc2626" : "#15803d",
+            accent: risks.length > 0 ? "#dc2626" : "var(--success)",
           },
         ].map((kpi) => (
           <div
             key={kpi.label}
             style={{
-              background: "#ffffff",
+              background: "var(--surface)",
               border: "1px solid var(--line)",
               borderTop: `3px solid ${kpi.accent}`,
               borderRadius: 12,
@@ -266,7 +266,7 @@ export default function Executive() {
                         key={d.department}
                         onClick={() => setDept(selected ? "" : d.department)}
                         style={{
-                          background: "#ffffff",
+                          background: "var(--surface)",
                           border: selected ? "2px solid var(--primary)" : `1px solid ${c.hidden ? "var(--line)" : palette.border}`,
                           borderRadius: 14,
                           padding: 16,
@@ -299,28 +299,58 @@ export default function Executive() {
                         {c.hidden ? (
                           <div
                             style={{
+                              flex: 1,
                               marginTop: 8,
-                              padding: "18px 10px",
-                              borderRadius: 10,
-                              background: "#f8fafc",
-                              border: "1px dashed #cbd5e1",
+                              padding: "22px 14px",
+                              borderRadius: 12,
+                              background: "var(--canvas)",
+                              border: "1px solid var(--line)",
                               fontSize: "0.82rem",
                               color: "var(--muted)",
                               textAlign: "center",
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 10,
                             }}
                           >
-                            <span aria-hidden="true">🔒 </span>
-                            <span>{t("privacySmall")}</span>
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: 40,
+                                height: 40,
+                                borderRadius: 10,
+                                background: "var(--primary-soft)",
+                                color: "var(--primary)",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="4" y="11" width="16" height="10" rx="2" />
+                                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                              </svg>
+                            </span>
+                            <strong style={{ color: "var(--ink)", fontSize: "0.84rem", lineHeight: 1.35 }}>
+                              {t("privacySmall")}
+                            </strong>
+                            <span style={{ fontSize: "0.76rem", lineHeight: 1.45, color: "var(--muted)" }}>
+                              {isKk
+                                ? "Авторды анықтауға жол бермеу үшін кемінде 5 жауап қажет. Жауаптар компанияның жалпы индексіне енеді."
+                                : "Статистика откроется при 5 и более ответах, чтобы нельзя было вычислить автора. Ответы уже учтены в общем индексе компании."}
+                            </span>
                           </div>
                         ) : (
                           <>
                             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
                               <div>
-                                <span style={{ fontSize: "1.6rem", fontWeight: 700, color: "var(--ink)" }}>{c.score ?? "—"}</span>
+                                <span style={{ fontSize: "1.6rem", fontWeight: 700, color: "var(--ink)" }}>{c.score ?? "-"}</span>
                                 <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}> / 100</span>
                               </div>
                               <span style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
-                                {c.rate != null ? `${c.rate}% ${isKk ? "жауап" : "ответили"}` : "—"}
+                                {c.rate != null ? `${c.rate}% ${isKk ? "жауап" : "ответили"}` : "-"}
                               </span>
                             </div>
                             <Sparkline points={d.points} color={palette.stroke} />
@@ -341,7 +371,7 @@ export default function Executive() {
               </div>
 
               {/* Подробный график динамики */}
-              <div style={{ background: "#ffffff", border: "1px solid var(--line)", borderRadius: 14, padding: 18 }}>
+              <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18 }}>
                 <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
                   <h3 style={{ margin: 0, fontSize: "1.05rem" }}>{t("moodTrend")}</h3>
                   <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "0.88rem", margin: 0 }}>
@@ -360,8 +390,8 @@ export default function Executive() {
                     const y = 122 - tick;
                     return (
                       <g key={tick}>
-                        <line x1="42" x2="395" y1={y} y2={y} stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 3" />
-                        <text x="34" y={y + 4} textAnchor="end" fontSize="10" fill="#64748b">{tick}</text>
+                        <line x1="42" x2="395" y1={y} y2={y} stroke="var(--line)" strokeWidth="1" strokeDasharray="3 3" />
+                        <text x="34" y={y + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{tick}</text>
                       </g>
                     );
                   })}
@@ -378,11 +408,11 @@ export default function Executive() {
                         )}
                         {hasScore && (
                           <>
-                            <circle cx={x} cy={y} r="5" fill="#ffffff" stroke="currentColor" strokeWidth="3" />
-                            <text x={x} y={y - 10} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f172a">{p.score}</text>
+                            <circle cx={x} cy={y} r="5" fill="var(--surface)" stroke="currentColor" strokeWidth="3" />
+                            <text x={x} y={y - 10} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--ink)">{p.score}</text>
                           </>
                         )}
-                        <text x={x} y="146" textAnchor="middle" fontSize="11" fill="#64748b">{data.months[i]}</text>
+                        <text x={x} y="146" textAnchor="middle" fontSize="11" fill="var(--muted)">{data.months[i]}</text>
                       </g>
                     );
                   })}
@@ -393,7 +423,7 @@ export default function Executive() {
 
           {tab === "onboarding" && (
             <div style={{ display: "grid", gap: 16 }}>
-              <div style={{ background: "#ffffff", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
+              <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                     {isKk ? "Бейімделудегі негізгі қиындықтар (0–100)" : "Главные проблемные зоны новичков (оценка 0–100)"}
@@ -408,7 +438,7 @@ export default function Executive() {
                           <span style={{ color: "var(--ink)", fontWeight: 500 }}>{p.label}</span>
                           <strong style={{ color: barColor(p.score), whiteSpace: "nowrap" }}>{p.score} / 100</strong>
                         </div>
-                        <div style={{ height: 10, borderRadius: 999, background: "#f1f5f9", overflow: "hidden" }}>
+                        <div style={{ height: 10, borderRadius: 999, background: "var(--primary-soft)", overflow: "hidden" }}>
                           <div style={{ width: `${Math.max(4, p.score)}%`, height: "100%", background: barColor(p.score), borderRadius: 999 }} />
                         </div>
                       </div>
@@ -421,13 +451,13 @@ export default function Executive() {
                 )}
               </div>
 
-              <div style={{ background: "#ffffff", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
+              <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
                 <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                   {isKk ? `Бөлімдер бойынша жаңа қызметкерлер (${data.onboarding?.total ?? 0})` : `Новички на адаптации по отделам (всего: ${data.onboarding?.total ?? 0})`}
                 </h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 10 }}>
                   {(data.onboarding?.by_department ?? []).map((item) => (
-                    <div key={item.department} style={{ background: "#f8fafc", border: "1px solid var(--line)", borderRadius: 10, padding: "12px 14px" }}>
+                    <div key={item.department} style={{ background: "var(--canvas)", border: "1px solid var(--line)", borderRadius: 10, padding: "12px 14px" }}>
                       <div style={{ fontSize: "0.84rem", color: "var(--muted)" }}>{item.department}</div>
                       <strong style={{ fontSize: "1.4rem", color: "#2563eb" }}>{item.count}</strong>
                     </div>
@@ -439,7 +469,7 @@ export default function Executive() {
 
           {tab === "exit" && (
             <div style={{ display: "grid", gap: 16 }}>
-              <div style={{ background: "#ffffff", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
+              <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                     {isKk
@@ -461,7 +491,7 @@ export default function Executive() {
                             <strong style={{ color }}>{item.rate}%</strong> ({item.leaving}/{item.total})
                           </span>
                         </div>
-                        <div style={{ height: 8, borderRadius: 999, background: "#f1f5f9", overflow: "hidden" }}>
+                        <div style={{ height: 8, borderRadius: 999, background: "var(--primary-soft)", overflow: "hidden" }}>
                           <div style={{ width: `${Math.min(100, Math.max(item.rate > 0 ? 6 : 0, item.rate * 3))}%`, height: "100%", background: color, borderRadius: 999 }} />
                         </div>
                       </div>
@@ -470,7 +500,7 @@ export default function Executive() {
                 </div>
               </div>
 
-              <div style={{ background: "#ffffff", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
+              <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                     {isKk ? "Жұмыстан кетудің негізгі себептері" : "Главные причины увольнений"}
@@ -483,9 +513,9 @@ export default function Executive() {
                       <div key={r.label} style={{ display: "grid", gap: 4 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.88rem" }}>
                           <span style={{ fontWeight: 500 }}>{r.label}</span>
-                          <strong style={{ color: "#b91c1c" }}>{r.percent}% ({r.count})</strong>
+                          <strong style={{ color: "var(--danger)" }}>{r.percent}% ({r.count})</strong>
                         </div>
-                        <div style={{ height: 10, borderRadius: 999, background: "#fef2f2", overflow: "hidden" }}>
+                        <div style={{ height: 10, borderRadius: 999, background: "var(--danger-bg)", overflow: "hidden" }}>
                           <div style={{ width: `${Math.max(6, r.percent)}%`, height: "100%", background: "#dc2626", borderRadius: 999 }} />
                         </div>
                       </div>
@@ -502,14 +532,14 @@ export default function Executive() {
         </div>
 
         {/* ПРАВАЯ КОЛОНКА: Предиктивная ИИ-аналитика под выбранную вкладку */}
-        <aside style={{ background: "linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 14 }}>
+        <aside style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: 18, display: "grid", gap: 14 }}>
           {tab === "team" && (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                   {isKk ? "ИИ-аналитика · Команда" : "ИИ-аналитика · Команда"}
                 </h3>
-                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: risks.length > 0 ? "#fef2f2" : "#f0fdf4", color: risks.length > 0 ? "#b91c1c" : "#15803d" }}>
+                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: risks.length > 0 ? "var(--danger-bg)" : "var(--success-bg)", color: risks.length > 0 ? "var(--danger)" : "var(--success)" }}>
                   {risks.length > 0 ? `${risks.length} в риске` : "Стабильно"}
                 </span>
               </div>
@@ -519,7 +549,7 @@ export default function Executive() {
                   {risks.map((d) => {
                     const palette = RISK_COLORS[d.risk ?? "yellow"] ?? RISK_COLORS.yellow;
                     return (
-                      <article key={d.department} style={{ background: "#ffffff", border: `1px solid ${palette.border}`, borderLeft: `4px solid ${palette.stroke}`, borderRadius: 10, padding: 14, display: "grid", gap: 8 }}>
+                      <article key={d.department} style={{ background: "var(--surface)", border: `1px solid ${palette.border}`, borderLeft: `4px solid ${palette.stroke}`, borderRadius: 10, padding: 14, display: "grid", gap: 8 }}>
                         <strong style={{ color: palette.fg, fontSize: "0.95rem" }}>
                           {d.department} · {t("risk_" + d.risk)}
                         </strong>
@@ -543,7 +573,7 @@ export default function Executive() {
                   })}
                 </div>
               ) : (
-                <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: 14, fontSize: "0.88rem", color: "#15803d" }}>
+                <div style={{ background: "var(--success-bg)", border: "1px solid #bbf7d0", borderRadius: 10, padding: 14, fontSize: "0.88rem", color: "var(--success)" }}>
                   {t("noRisk")}
                 </div>
               )}
@@ -556,7 +586,7 @@ export default function Executive() {
                 <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                   {isKk ? "ИИ-аналитика · Бейімделу" : "ИИ-аналитика · Новички"}
                 </h3>
-                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: onboardingRisks.length > 0 ? "#fffbeb" : "#f0fdf4", color: onboardingRisks.length > 0 ? "#b45309" : "#15803d" }}>
+                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: onboardingRisks.length > 0 ? "var(--warning-bg)" : "var(--success-bg)", color: onboardingRisks.length > 0 ? "var(--warning)" : "var(--success)" }}>
                   {onboardingRisks.length > 0 ? `${onboardingRisks.length} зоны риска` : "В норме"}
                 </span>
               </div>
@@ -571,7 +601,7 @@ export default function Executive() {
                     const isRed = item.score < 50;
                     const palette = isRed ? RISK_COLORS.red : RISK_COLORS.yellow;
                     return (
-                      <article key={item.label} style={{ background: "#ffffff", border: `1px solid ${palette.border}`, borderLeft: `4px solid ${palette.stroke}`, borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
+                      <article key={item.label} style={{ background: "var(--surface)", border: `1px solid ${palette.border}`, borderLeft: `4px solid ${palette.stroke}`, borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
                         <strong style={{ color: palette.fg, fontSize: "0.88rem" }}>
                           {item.score}/100 · {isRed ? "Высокий риск ухода" : "Требует внимания"}
                         </strong>
@@ -586,7 +616,7 @@ export default function Executive() {
                   })}
                 </div>
               ) : (
-                <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 10, padding: 14, fontSize: "0.86rem", color: "#15803d" }}>
+                <div style={{ background: "var(--success-bg)", border: "1px solid #bbf7d0", borderRadius: 10, padding: 14, fontSize: "0.86rem", color: "var(--success)" }}>
                   {isKk
                     ? "Бейімделу көрсеткіштері тұрақты. 7 және 30-күндік авточекиндерді қосып қойыңыз."
                     : "Показатели адаптации в норме. Держите включёнными авто-чекины на 7-й и 30-й день."}
@@ -604,7 +634,7 @@ export default function Executive() {
                 <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
                   {isKk ? "ИИ-аналитика · Кетулер" : "ИИ-аналитика · Увольнения"}
                 </h3>
-                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: exitRiskDepts.length > 0 ? "#fef2f2" : "#f0fdf4", color: exitRiskDepts.length > 0 ? "#b91c1c" : "#15803d" }}>
+                <span style={{ fontSize: "0.72rem", fontWeight: 600, padding: "3px 8px", borderRadius: 999, background: exitRiskDepts.length > 0 ? "var(--danger-bg)" : "var(--success-bg)", color: exitRiskDepts.length > 0 ? "var(--danger)" : "var(--success)" }}>
                   {data.exits ? `${data.exits.turnover_rate}% текучесть` : "0%"}
                 </span>
               </div>
@@ -614,8 +644,8 @@ export default function Executive() {
                   : "Анализ очагов текучести по отделам и ключевых факторов ухода из выходных интервью."}
               </p>
               {topExitReason && (
-                <article style={{ background: "#ffffff", border: "1px solid #fecaca", borderLeft: "4px solid #dc2626", borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
-                  <strong style={{ color: "#b91c1c", fontSize: "0.88rem" }}>
+                <article style={{ background: "var(--surface)", border: "1px solid #fecaca", borderLeft: "4px solid #dc2626", borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
+                  <strong style={{ color: "var(--danger)", fontSize: "0.88rem" }}>
                     {isKk ? "Басты себеп" : "Главная причина ухода"} ({topExitReason.percent}%)
                   </strong>
                   <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--ink)", fontWeight: 500 }}>{topExitReason.label}</p>
@@ -627,8 +657,8 @@ export default function Executive() {
                 </article>
               )}
               {exitRiskDepts.length > 0 && (
-                <article style={{ background: "#ffffff", border: "1px solid #fde68a", borderLeft: "4px solid #d97706", borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
-                  <strong style={{ color: "#b45309", fontSize: "0.88rem" }}>
+                <article style={{ background: "var(--surface)", border: "1px solid #fde68a", borderLeft: "4px solid #d97706", borderRadius: 10, padding: 12, display: "grid", gap: 6 }}>
+                  <strong style={{ color: "var(--warning)", fontSize: "0.88rem" }}>
                     {isKk ? "Ағым бар бөлімдер" : "Отделы с текущей текучестью"}
                   </strong>
                   <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--ink)" }}>

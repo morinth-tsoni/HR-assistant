@@ -25,6 +25,54 @@ const toolItems: NavItem[] = [
 ];
 const systemItems: NavItem[] = [{ to: "/settings", icon: "settings", label: "settings" }];
 
+
+function ThemeSwitch() {
+  const [dark, setDark] = useState(() => {
+    try {
+      const saved = localStorage.getItem("kadro-theme") === "dark";
+      if (saved) document.documentElement.dataset.theme = "dark";
+      return saved;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (dark) {
+      document.documentElement.dataset.theme = "dark";
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    try {
+      localStorage.setItem("kadro-theme", dark ? "dark" : "light");
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [dark]);
+
+  return (
+    <button
+      type="button"
+      className="secondary icon-button"
+      aria-label={dark ? "Светлая тема" : "Тёмная тема"}
+      title={dark ? "Светлая тема" : "Тёмная тема"}
+      onClick={() => setDark((prev) => !prev)}
+      style={{ padding: "6px 9px", minWidth: 36, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+    >
+      {dark ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 function Navigation({ close }: { close?: () => void }) {
   const { t, i18n } = useTranslation();
   const location = useLocation();
@@ -116,9 +164,19 @@ export default function Shell() {
     <div className={styles.shell} key={identity.user.id}>
       <a className="skip-link" href="#main-content">{t("skip")}</a>
       <aside className={styles.sidebar}>
-        <Link to="/" className="brand">
-          <span className="brand-mark"><Icon name="overview" /></span>
-          Kadro
+        <Link to="/" className="brand" aria-label="Kadro">
+          <img
+            src="/brand/kadro-logo.png"
+            alt="Kadro"
+            className="brand-logo-light"
+            style={{ height: 30, width: "auto" }}
+          />
+          <img
+            src="/brand/kadro-logo-dark.png"
+            alt="Kadro"
+            className="brand-logo-dark"
+            style={{ height: 30, width: "auto" }}
+          />
         </Link>
         <Navigation />
       </aside>
@@ -152,6 +210,7 @@ export default function Shell() {
             <span>{t(current?.label ?? "overview")}</span>
           </div>
           <div className={styles.account}>
+            <ThemeSwitch />
             <LanguageSwitch />
             <span className={styles.avatar}>{identity.user.email.slice(0, 2).toUpperCase()}</span>
             <div className={styles.accountText}>

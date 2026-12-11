@@ -22,9 +22,9 @@ type Preview = {
 };
 
 const SEGMENT_STYLE: Record<string, { bg: string; fg: string }> = {
-  onboarding: { bg: "#eff6ff", fg: "#1d4ed8" },
-  team: { bg: "#f0fdf4", fg: "#15803d" },
-  exit: { bg: "#fef2f2", fg: "#b91c1c" },
+  onboarding: { bg: "var(--blue-bg)", fg: "var(--blue-fg)" },
+  team: { bg: "var(--success-bg)", fg: "var(--success)" },
+  exit: { bg: "var(--danger-bg)", fg: "var(--danger)" },
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -143,15 +143,15 @@ export default function Employees() {
         }}
       >
         {[
-          { label: isKk ? "Барлығы" : "Всего в базе", value: counts.total, accent: "#0f172a" },
+          { label: isKk ? "Барлығы" : "Всего в базе", value: counts.total, accent: "var(--ink)" },
           { label: t("seg_onboarding"), value: counts.onboarding, accent: "#2563eb" },
-          { label: t("seg_team"), value: counts.team, accent: "#15803d" },
+          { label: t("seg_team"), value: counts.team, accent: "var(--success)" },
           { label: t("seg_exit"), value: counts.exit, accent: "#dc2626" },
         ].map((item) => (
           <div
             key={item.label}
             style={{
-              background: "#ffffff",
+              background: "var(--surface)",
               border: "1px solid var(--line)",
               borderRadius: 12,
               padding: "12px 16px",
@@ -178,8 +178,8 @@ export default function Employees() {
           if (e.dataTransfer.files[0]) void upload(e.dataTransfer.files[0]);
         }}
         style={{
-          background: dragging ? "#eff6ff" : "#ffffff",
-          border: `2px dashed ${dragging ? "#2563eb" : "#cbd5e1"}`,
+          background: dragging ? "var(--blue-bg)" : "var(--surface)",
+          border: `2px dashed ${dragging ? "#2563eb" : "var(--control-border)"}`,
           borderRadius: 14,
           padding: "18px 20px",
           display: "grid",
@@ -223,7 +223,7 @@ export default function Employees() {
         </div>
 
         {error && (
-          <p role="alert" style={{ margin: 0, color: "#b91c1c", fontSize: "0.88rem", fontWeight: 500 }}>
+          <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: "0.88rem", fontWeight: 500 }}>
             {t(error)}
           </p>
         )}
@@ -232,7 +232,7 @@ export default function Employees() {
           <div
             aria-live="polite"
             style={{
-              background: "#f8fafc",
+              background: "var(--canvas)",
               border: "1px solid var(--line)",
               borderRadius: 10,
               padding: "12px 14px",
@@ -246,12 +246,12 @@ export default function Employees() {
             <div style={{ display: "grid", gap: 4 }}>
               <strong style={{ fontSize: "0.9rem" }}>{t("importCounts", preview)}</strong>
               {preview.errors.map((row) => (
-                <span key={row.row} style={{ fontSize: "0.82rem", color: "#b91c1c" }}>
+                <span key={row.row} style={{ fontSize: "0.82rem", color: "var(--danger)" }}>
                   {t("row")} {row.row} · {row.fields.map((f) => t(f)).join(", ")}
                 </span>
               ))}
               {preview.saved && (
-                <span style={{ fontSize: "0.85rem", color: "#15803d", fontWeight: 600 }}>
+                <span style={{ fontSize: "0.85rem", color: "var(--success)", fontWeight: 600 }}>
                   ✓ {t("importDone")}
                 </span>
               )}
@@ -310,7 +310,7 @@ export default function Employees() {
       {/* Красивая таблица в белой карточке */}
       <div
         style={{
-          background: "#ffffff",
+          background: "var(--surface)",
           border: "1px solid var(--line)",
           borderRadius: 14,
           overflow: "hidden",
@@ -319,7 +319,7 @@ export default function Employees() {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem" }}>
             <thead>
-              <tr style={{ background: "#f8fafc", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
+              <tr style={{ background: "var(--canvas)", borderBottom: "1px solid var(--line)", textAlign: "left" }}>
                 <th style={{ padding: "12px 16px", fontWeight: 600, color: "var(--muted)", fontSize: "0.8rem" }}>
                   {t("full_name")} / Email
                 </th>
@@ -378,7 +378,7 @@ export default function Employees() {
                             borderRadius: 999,
                             fontSize: "0.78rem",
                             fontWeight: 600,
-                            background: segStyle?.bg ?? "#f1f5f9",
+                            background: segStyle?.bg ?? "var(--primary-soft)",
                             color: segStyle?.fg ?? "var(--ink)",
                           }}
                         >
